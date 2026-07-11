@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+
+{% block title %}Leads | Lead Sniper{% endblock %}
+
+{% block content %}
+  <header class="page-head">
+    <div>
+      <h1>Leads</h1>
+      <p class="page-sub">{{ leads|length }} empresas · clic en cabecera para ordenar</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn ghost" href="/export"><i data-lucide="download"></i> Exportar</a>
+      <a class="btn primary" href="/new"><i data-lucide="plus"></i> Analizar</a>
+    </div>
+  </header>
+
+  <div class="work">
+    <form class="filters" method="get" action="/leads">
+      <div class="filters-head">
+        <span><i data-lucide="sliders-horizontal"></i> Filtros</span>
+        {% if filter_query %}<a class="clear" href="/leads">limpiar</a>{% endif %}
+      </div>
+      <label class="field"><span>Score mínimo</span>
+        <input type="number" name="min_score" min="0" max="100" value="{{ filters.min_score }}" placeholder="0"></label>
+      <label class="field"><span>Categoría</span>
+        <select name="category"><option value="">Todas</option>
+          {% for category in categories %}<option value="{{ category }}" {{ 'selected' if filters.category == category }}>{{ category }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>Segmento</span>
+        <select name="segment"><option value="">Todos</option>
+          {% for segment in segments %}<option value="{{ segment }}" {{ 'selected' if filters.segment == segment }}>{{ segment }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>Madurez soporte</span>
+        <select name="support_maturity"><option value="">Cualquiera</option>
+          {% for maturity in maturities %}<option value="{{ maturity }}" {{ 'selected' if filters.support_maturity == maturity }}>{{ maturity }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>Herramienta de soporte</span>
+        <select name="has_tools"><option value="">Cualquiera</option>
+          <option value="no" {{ 'selected' if filters.has_tools == 'no' }}>Sin herramienta</option>
+          <option value="yes" {{ 'selected' if filters.has_tools == 'yes' }}>Con herramienta</option>
+        </select></label>
+      <label class="field"><span>Fuente</span>
+        <select name="source"><option value="">Todas</option>
+          {% for source in sources %}<option value="{{ source }}" {{ 'selected' if filters.source == source }}>{{ source }}</option>{% endfor %}
+        </select></label>
+      <button class="btn primary block" type="submit">Aplicar filtros</button>
+    </form>
+
+    <section class="table-wrap">
+      <div class="toolbar">
+        <div class="search">
+          <i data-lucide="search" class="search-ico" aria-hidden="true"></i>
+          <input id="lead-search" type="search" placeholder="Buscar empresa o dominio..." autocomplete="off"
+                 aria-label="Buscar empresa o dominio" aria-controls="lead-rows">
+        </div>
+        <span class="count" id="lead-count" role="status" aria-live="polite">{{ leads|length }} leads</span>
+      </div>
+
+      {% if active_filters %}
+        <div class="chip-bar">
+          {% for chip in active_filters %}
+            <a class="filter-chip" href="{{ chip.remove_url }}"><span>{{ chip.label }}: <b>{{ chip.value }}</b></span><i data-lucide="x"></i></a>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="select-bar" id="select-bar" hidden>
+        <span><b id="sel-count">0</b> seleccionados</span>
+        <button class="btn danger tiny" type="submit" form="delete-form"><i data-lucide="trash-2"></i> Borrar</button>
+        <button class="btn ghost tiny" type="button" id="sel-clear">Cancelar</button>
+      </div>
+
+      <form id="delete-form" action="/leads/delete" method="post" onsubmit="return prepareDelete()">
+        <input type="hidden" name="ids" id="delete-ids">
+        <div class="table-scroll">
+          <table class="data-table sheet">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="check-all" aria-label="Seleccionar todos los leads"></th>
+                <th data-sort="text">Empresa</th>
+                <th class="col-num" data-sort="num">ICP</th>
+                <th class="col-num" data-sort="num">Score</th>
+                <th data-sort="text">Categoría</th>
+                <th data-sort="text">Persona</th>
+                <th data-sort="text">Madurez</th>
+                <th data-sort="text">Soporte</th>
+                <th data-sort="text">Fuente</th>
+                <th class="col-go"></th>
+              </tr>
+            </thead>
+            <tbody id="lead-rows">
+              {% for lead in leads %}
+                <tr class="data-row" data-search="{{ (lead.company ~ ' ' ~ lead.domain)|lower }}" onclick="rowOpen(event, '/leads/{{ lead.id }}')">
+                  <td class="col-check" onclick="event.stopPropagation()"><input type="checkbox" class="row-check" value="{{ lead.id }}" aria-label="Seleccionar {{ lead.company or lead.domain }}"></td>
+                  <td>
+                    <div class="company">
+                      <img class="favicon" src="https://www.google.com/s2/favicons?domain={{ lead.domain }}&sz=64" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">
+                      <div class="company-text">
+                        <a class="company-name" href="/leads/{{ lead.id }}">{{ lead.company or lead.domain }}</a>
+                        <span class="company-domain">{{ lead.domain }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="col-num"><span class="badge {{ lead.icp_fit_score|icp_class }}">{{ lead.icp_fit_score }}</span></td>
+                  <td class="col-num"><span class="badge {{ lead.category|category_class }}">{{ lead.total_score }}</span></td>
+                  <td><span class="cat-text">{{ lead.category }}</span></td>
+                  <td class="muted-cell">{{ lead.best_persona_to_contact or "—" }}</td>
+                  <td><span class="pill maturity-{{ (lead.support_maturity or 'na')|lower }}">{{ lead.support_maturity or "—" }}</span></td>
+                  <td class="muted-cell">{{ lead.detected_support_tools or lead.support_channels or "—" }}</td>
+                  <td><span class="pill source-pill">{{ lead.source }}</span></td>
+                  <td class="col-go"><i data-lucide="chevron-right"></i></td>
+                </tr>
+              {% else %}
+                <tr><td colspan="10" class="empty-row">
+                  <i data-lucide="inbox"></i><span>No hay leads todavía.</span>
+                  <a class="btn primary" href="/new"><i data-lucide="plus"></i> Analizar empresas</a>
+                </td></tr>
+              {% endfor %}
+              <tr id="no-results" hidden><td colspan="10" class="empty-row">
+                <i data-lucide="search-x" aria-hidden="true"></i>
+                <span>Ningún lead coincide con «<b id="no-results-q"></b>».</span>
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </form>
+    </section>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    const search = document.getElementById("lead-search");
+    const tbody = document.getElementById("lead-rows");
+    const rows = Array.from(document.querySelectorAll(".data-row"));
+    const counter = document.getElementById("lead-count");
+    const checkAll = document.getElementById("check-all");
+    const selBar = document.getElementById("select-bar");
+    const selCount = document.getElementById("sel-count");
+
+    function rowOpen(event, url) {
+      if (event.target.closest("input, button, a")) return;
+      window.location = url;
+    }
+
+    const noResults = document.getElementById("no-results");
+    const noResultsQ = document.getElementById("no-results-q");
+
+    if (search) {
+      search.addEventListener("input", () => {
+        const q = search.value.trim().toLowerCase();
+        let visible = 0;
+        rows.forEach((row) => {
+          const match = !q || row.dataset.search.includes(q);
+          row.style.display = match ? "" : "none";
+          if (match) visible++;
+        });
+        counter.textContent = `${visible} leads`;
+        if (noResults) {
+          const empty = rows.length > 0 && visible === 0;
+          noResults.hidden = !empty;
+          if (empty && noResultsQ) noResultsQ.textContent = search.value.trim();
+        }
+      });
+    }
+
+    function selectedIds() {
+      return Array.from(document.querySelectorAll(".row-check:checked")).map((c) => c.value);
+    }
+    function refreshSelection() {
+      const ids = selectedIds();
+      selCount.textContent = ids.length;
+      selBar.hidden = ids.length === 0;
+    }
+    document.querySelectorAll(".row-check").forEach((c) => c.addEventListener("change", refreshSelection));
+    if (checkAll) {
+      checkAll.addEventListener("change", () => {
+        rows.forEach((row) => {
+          if (row.style.display === "none") return;
+          const box = row.querySelector(".row-check");
+          if (box) box.checked = checkAll.checked;
+        });
+        refreshSelection();
+      });
+    }
+    document.getElementById("sel-clear").addEventListener("click", () => {
+      document.querySelectorAll(".row-check").forEach((c) => (c.checked = false));
+      if (checkAll) checkAll.checked = false;
+      refreshSelection();
+    });
+
+    function prepareDelete() {
+      const ids = selectedIds();
+      if (!ids.length) return false;
+      if (!confirm(`¿Borrar ${ids.length} lead(s)? No se puede deshacer.`)) return false;
+      document.getElementById("delete-ids").value = ids.join(",");
+      return true;
+    }
+
+    // Ordenar por columna (operable con ratón y teclado)
+    const headers = Array.from(document.querySelectorAll(".data-table thead th[data-sort]"));
+    headers.forEach((th) => {
+      th.classList.add("sortable");
+      th.setAttribute("aria-sort", "none");
+      // Envolver el texto en un botón para acceso por teclado, conservando columnheader.
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "th-sort";
+      while (th.firstChild) btn.appendChild(th.firstChild);
+      th.appendChild(btn);
+      btn.addEventListener("click", () => sortByHeader(th));
+    });
+
+    function sortByHeader(th) {
+      const colIndex = Array.from(th.parentNode.children).indexOf(th);
+      const numeric = th.dataset.sort === "num";
+      const asc = th.getAttribute("aria-sort") !== "ascending";
+      headers.forEach((h) => {
+        h.classList.remove("sort-asc", "sort-desc");
+        h.setAttribute("aria-sort", "none");
+      });
+      th.classList.add(asc ? "sort-asc" : "sort-desc");
+      th.setAttribute("aria-sort", asc ? "ascending" : "descending");
+      const sorted = rows.slice().sort((a, b) => {
+        const av = a.children[colIndex].textContent.trim();
+        const bv = b.children[colIndex].textContent.trim();
+        const cmp = numeric ? (parseFloat(av) || 0) - (parseFloat(bv) || 0) : av.localeCompare(bv, "es");
+        return asc ? cmp : -cmp;
+      });
+      sorted.forEach((row) => tbody.appendChild(row));
+    }
+
+    window.renderIcons && window.renderIcons();
+  </script>
+{% endblock %}

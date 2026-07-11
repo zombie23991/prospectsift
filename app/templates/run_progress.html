@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+
+{% block title %}Analizando | Lead Sniper{% endblock %}
+
+{% block content %}
+  <header class="page-head">
+    <div>
+      <h1>Analizando</h1>
+      <p class="page-sub" id="run-summary" role="status" aria-live="polite">Procesando dominios en segundo plano...</p>
+    </div>
+    <a class="btn ghost" href="/leads">Ver leads</a>
+  </header>
+
+  <div class="run-progress" data-run-id="{{ run.id }}">
+    <div class="progress-head">
+      <span id="run-status" class="status-pill status-{{ run.status }}">{{ run.status }}</span>
+      <span id="run-counter">{{ run.completed }} / {{ run.total }}</span>
+    </div>
+    <div class="progress-bar" role="progressbar" aria-label="Progreso del análisis"
+         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div id="run-bar" class="progress-bar-fill" style="transform: scaleX(0)"></div>
+    </div>
+
+    <ul id="run-items" class="run-items">
+      {% for item in items %}
+        <li class="run-item run-item-{{ item.status }}" data-domain="{{ item.domain }}">
+          <span class="run-item-domain">{{ item.domain }}</span>
+          <span class="run-item-step">{{ step_labels.get(item.step, item.step) or "En cola" }}</span>
+          <span class="run-item-score"></span>
+        </li>
+      {% endfor %}
+    </ul>
+
+    <div id="run-done" class="run-done" hidden>
+      <a class="btn primary" href="/leads">Ver leads ordenados por score</a>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.querySelector(".run-progress");
+      const runId = root.dataset.runId;
+      const bar = document.getElementById("run-bar");
+      const barTrack = root.querySelector(".progress-bar");
+      const counter = document.getElementById("run-counter");
+      const statusPill = document.getElementById("run-status");
+      const summary = document.getElementById("run-summary");
+      const doneBox = document.getElementById("run-done");
+
+      const POLL_MS = 1500;
+      const MAX_ERRORS = 6; // ~ varios reintentos antes de rendirse
+      let errorStreak = 0;
+
+      function badge(category) {
+        const map = {
+          "Sniper lead": "badge-sniper",
+          "Muy buen lead": "badge-strong",
+          "Revisar manualmente": "badge-review",
+          "Descartar por ahora": "badge-low",
+        };
+        return map[category] || "badge-low";
+      }
+
+      // No se pudo obtener el estado: reintenta con espera creciente; tras varios
+      // fallos seguidos, avisa en vez de quedarse congelado en "Procesando...".
+      function handleFetchFailure() {
+        errorStreak += 1;
+        if (errorStreak >= MAX_ERRORS) {
+          summary.textContent =
+            "Se perdió la conexión con el servidor. El análisis sigue en segundo plano; recarga la página para ver el progreso.";
+          return;
+        }
+        summary.textContent = `Conexión interrumpida, reintentando… (${errorStreak}/${MAX_ERRORS})`;
+        setTimeout(poll, POLL_MS * Math.min(errorStreak + 1, 4));
+      }
+
+      async function poll() {
+        let data;
+        try {
+          const res = await fetch(`/api/runs/${runId}`, { cache: "no-store" });
+          if (!res.ok) {
+            handleFetchFailure();
+            return;
+          }
+          data = await res.json();
+        } catch (e) {
+          handleFetchFailure();
+          return;
+        }
+        errorStreak = 0;
+
+        const run = data.run;
+        const total = run.total || 0;
+        const pct = total ? Math.round((run.completed / total) * 100) : 0;
+        bar.style.transform = `scaleX(${pct / 100})`;
+        barTrack.setAttribute("aria-valuenow", String(pct));
+        barTrack.setAttribute("aria-valuetext", `${run.completed} de ${total} dominios`);
+        counter.textContent = `${run.completed} / ${total}`;
+        statusPill.textContent = run.status;
+        statusPill.className = "status-pill status-" + run.status;
+
+        (data.items || []).forEach((item) => {
+          const li = root.querySelector(`[data-domain="${CSS.escape(item.domain)}"]`);
+          if (!li) return;
+          li.className = "run-item run-item-" + item.status;
+          li.querySelector(".run-item-step").textContent = item.step_label || "En cola";
+          const scoreCell = li.querySelector(".run-item-score");
+          if (item.status === "done") {
+            scoreCell.innerHTML =
+              `<span class="badge ${badge(item.category)}">${item.total_score}</span>` +
+              (item.lead_id ? ` <a class="btn ghost tiny" href="/leads/${item.lead_id}">ver</a>` : "");
+          } else if (item.status === "error") {
+            scoreCell.textContent = "error";
+          } else {
+            scoreCell.textContent = "";
+          }
+        });
+        if (window.renderIcons) window.renderIcons();
+
+        if (run.status === "done" || run.status === "error") {
+          summary.textContent =
+            run.status === "done"
+              ? `Listo: ${run.lead_count} leads analizados.`
+              : `El análisis terminó con un error: ${run.error || "desconocido"}`;
+          doneBox.hidden = false;
+          return;
+        }
+        if (run.current_domain) {
+          summary.textContent = `Procesando ${run.current_domain}...`;
+        }
+        setTimeout(poll, POLL_MS);
+      }
+
+      poll();
+    })();
+  </script>
+{% endblock %}

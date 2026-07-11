@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Lead Sniper{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}?v=8">
+  </head>
+  <body>
+    {% set nav = active|default('') %}
+    <div class="layout" id="layout">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <a class="brand" href="/leads">
+            <span class="brand-mark">IS</span>
+            <span class="brand-name only-expanded">Intake <b>Sniper</b></span>
+          </a>
+          <button class="collapse-btn" id="collapse-btn" type="button" title="Plegar menú" aria-label="Plegar menú">
+            <i data-lucide="panel-left-close"></i>
+          </button>
+        </div>
+
+        <nav class="nav">
+          <span class="nav-group only-expanded">Prospección</span>
+          <a class="nav-item {{ 'is-active' if nav in ['leads', 'dashboard'] }}" href="/leads" title="Leads">
+            <i data-lucide="layout-grid"></i><span class="only-expanded">Leads</span>
+          </a>
+          <a class="nav-item {{ 'is-active' if nav == 'new' }}" href="/new" title="Buscar">
+            <i data-lucide="search"></i><span class="only-expanded">Buscar</span>
+          </a>
+
+          <span class="nav-group only-expanded">Inteligencia</span>
+          <a class="nav-item {{ 'is-active' if nav == 'chat' }}" href="/chat" title="Chat IA">
+            <i data-lucide="sparkles"></i><span class="only-expanded">Chat IA</span>
+          </a>
+          <a class="nav-item" href="/export" title="Exportar CSV">
+            <i data-lucide="download"></i><span class="only-expanded">Exportar CSV</span>
+          </a>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="user">
+            <span class="user-avatar">AC</span>
+            <div class="user-meta only-expanded">
+              <strong>Intake</strong>
+              <small>Lead research</small>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+
+    <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+    <script>
+      (function () {
+        const layout = document.getElementById("layout");
+        const btn = document.getElementById("collapse-btn");
+        if (localStorage.getItem("sidebar-collapsed") === "1") layout.classList.add("collapsed");
+        if (btn) {
+          btn.addEventListener("click", () => {
+            layout.classList.toggle("collapsed");
+            localStorage.setItem("sidebar-collapsed", layout.classList.contains("collapsed") ? "1" : "0");
+          });
+        }
+        window.renderIcons = () => window.lucide && window.lucide.createIcons();
+        window.renderIcons();
+      })();
+    </script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>
