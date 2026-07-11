@@ -1,0 +1,42 @@
+public_branches:
+  - main
+
+include:
+  - src/
+  - tests/
+  - examples/
+  - docs/
+  - scripts/
+  - .github/
+  - pyproject.toml
+  - README.md
+  - LICENSE
+  - CONTRIBUTING.md
+  - CODE_OF_CONDUCT.md
+  - SECURITY.md
+  - CHANGELOG.md
+  - ROADMAP.md
+  - .gitignore
+  - .env.example
+  - domains.example.txt
+  - requirements-dev.txt
+  - public-export.yml
+
+exclude:
+  - .git/
+  - data/
+  - private_profiles/
+  - profiles_private/
+  - .codex/
+  - .cursor/
+  - .impeccable/
+  - .claude/
+  - "*.sqlite"
+  - "*.sqlite3"
+  - "*.db"
+  - "*.csv"
+  - "*.log"
+  - "__pycache__/"
+  - "*.pyc"
+  - "*.pyo"
+  - "*.egg-info/"

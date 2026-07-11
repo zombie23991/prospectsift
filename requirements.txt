@@ -1,6 +1,0 @@
-requests
-warcio
-beautifulsoup4
-fastapi
-uvicorn
-jinja2
