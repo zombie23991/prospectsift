@@ -10,7 +10,11 @@ def score_signals(signals: list[DetectedSignal], config: AnalysisConfig) -> Pros
     breakdown = ScoreBreakdown(
         volume=min(30, sum(signal.weight for signal in by_group.get("volume", []))),
         complexity=min(25, sum(signal.weight for signal in by_group.get("complexity", []))),
-        low_maturity=min(25, sum(signal.weight for signal in by_group.get("low_maturity", []))),
+        low_maturity=min(
+            25,
+            sum(signal.weight for signal in by_group.get("digital_presence", []))
+            + sum(signal.weight for signal in by_group.get("low_maturity", [])),
+        ),
         contactability=min(10, sum(signal.weight for signal in by_group.get("contact", []))),
         timing=min(10, sum(signal.weight for signal in by_group.get("timing", []))),
     )

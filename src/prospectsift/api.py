@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 from prospectsift.config import AnalysisConfig
@@ -7,7 +8,7 @@ from prospectsift.exporters.csv import export_results_csv
 from prospectsift.extraction.pipeline import extract_with_fallback
 from prospectsift.messaging.generator import generate_messaging
 from prospectsift.models import ExtractedSite, PageContent, ResearchResult
-from prospectsift.providers.base import BaseExtractionProvider
+from prospectsift.providers.base import BaseExtractionProvider, BaseLLMProvider
 from prospectsift.providers.factory import build_extraction_providers, build_llm_provider
 from prospectsift.scoring.engine import score_signals
 from prospectsift.signals.detectors import detect_signals
@@ -18,6 +19,7 @@ def analyze_domain(
     domain: str,
     config: AnalysisConfig | None = None,
     providers: list[BaseExtractionProvider] | None = None,
+    llm_provider: BaseLLMProvider | None = None,
     storage: StorageBackend | None = None,
 ) -> ResearchResult:
     config = config or AnalysisConfig()
@@ -27,7 +29,7 @@ def analyze_domain(
     site = extract_pages(normalized, config=config, providers=providers)
     result = score_pages(site.pages, config=config, domain=normalized, source=site.source, errors=site.errors)
     if config.llm_provider != "noop":
-        result = _with_messaging(result, config)
+        result = _with_messaging(result, config, llm_provider)
     if storage is not None:
         storage.save(result)
     return result
@@ -37,10 +39,17 @@ def analyze_domains(
     domains: list[str] | tuple[str, ...],
     config: AnalysisConfig | None = None,
     providers: list[BaseExtractionProvider] | None = None,
+    llm_provider: BaseLLMProvider | None = None,
     storage: StorageBackend | None = None,
 ) -> list[ResearchResult]:
     return [
-        analyze_domain(domain, config=config, providers=providers, storage=storage)
+        analyze_domain(
+            domain,
+            config=config,
+            providers=providers,
+            llm_provider=llm_provider,
+            storage=storage,
+        )
         for domain in normalize_domains(domains)
     ]
 
@@ -84,8 +93,10 @@ def score_pages(
         signals=signals,
         score=score,
         category=score.category,
+        research_fields=_base_research_fields(config, first_page.description),
         source=source or first_page.source,
         errors=errors or [],
+        analyzed_at=datetime.now(UTC).isoformat(),
     )
 
 
@@ -101,9 +112,17 @@ def infer_company(domain: str, title: str) -> str:
     return domain.removeprefix("www.").split(".")[0].title()
 
 
-def _with_messaging(result: ResearchResult, config: AnalysisConfig) -> ResearchResult:
-    provider = build_llm_provider(config)
-    messaging = generate_messaging(result, provider)
+def _with_messaging(
+    result: ResearchResult,
+    config: AnalysisConfig,
+    provider: BaseLLMProvider | None = None,
+) -> ResearchResult:
+    provider = provider or build_llm_provider(config)
+    messaging = generate_messaging(result, provider, config.research_fields)
+    configured_keys = {field.key for field in config.research_fields}
+    generated_fields = {
+        key: value for key, value in messaging.research_fields.items() if key in configured_keys
+    }
     return ResearchResult(
         domain=result.domain,
         company=result.company,
@@ -114,8 +133,17 @@ def _with_messaging(result: ResearchResult, config: AnalysisConfig) -> ResearchR
         signals=result.signals,
         score=result.score,
         category=result.category,
+        research_fields={**result.research_fields, **generated_fields},
         messaging=messaging,
         source=result.source,
         status=result.status,
         errors=result.errors,
+        analyzed_at=result.analyzed_at,
     )
+
+
+def _base_research_fields(config: AnalysisConfig, description: str) -> dict[str, str]:
+    values = {field.key: "" for field in config.research_fields}
+    if "summary" in values:
+        values["summary"] = description.strip()
+    return values

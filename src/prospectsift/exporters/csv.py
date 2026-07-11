@@ -26,7 +26,8 @@ def export_results_csv(results: list[ResearchResult], destination: str | Path) -
     path = Path(destination)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as csv_file:
-        writer = csv.DictWriter(csv_file, fieldnames=CSV_COLUMNS)
+        research_columns = sorted({key for result in results for key in result.research_fields})
+        writer = csv.DictWriter(csv_file, fieldnames=[*CSV_COLUMNS, *research_columns])
         writer.writeheader()
         for result in results:
             writer.writerow(_row(result))
@@ -35,7 +36,7 @@ def export_results_csv(results: list[ResearchResult], destination: str | Path) -
 
 def _row(result: ResearchResult) -> dict[str, object]:
     breakdown = result.score.breakdown
-    return {
+    row: dict[str, object] = {
         "domain": result.domain,
         "company": result.company,
         "final_url": result.final_url,
@@ -52,3 +53,5 @@ def _row(result: ResearchResult) -> dict[str, object]:
         "timing_score": breakdown.timing,
         "signals": "; ".join(f"{signal.group}:{signal.name}" for signal in result.signals),
     }
+    row.update(result.research_fields)
+    return row

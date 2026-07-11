@@ -14,5 +14,13 @@ Before publishing or contributing, verify that changes do not include:
 
 If a credential has been committed or shared, revoke or rotate it immediately.
 
+Before a public release, rotate any credential that has existed in a local
+`.env` file even when Git history and the public export are clean. This reduces
+the risk from terminal history, backups, editor extensions, and old local logs.
+
+The Settings UI never returns a complete credential after saving. Without the
+optional keyring extra, credentials are session-only and are not written to
+SQLite or the UI settings file.
+
 ProspectSift does not attempt to bypass captchas, rotate proxies to evade
 blocking, scrape LinkedIn, or collect personal emails.

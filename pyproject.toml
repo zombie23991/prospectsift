@@ -34,6 +34,7 @@ web = [
 ollama = ["requests>=2.31,<3"]
 firecrawl = ["requests>=2.31,<3"]
 serpapi = ["requests>=2.31,<3"]
+keyring = ["keyring>=25,<26"]
 dev = [
   "build>=1.2,<2",
   "pytest>=8,<9",
@@ -49,6 +50,13 @@ prospectsift-analyze = "prospectsift.cli.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+prospectsift = [
+  "web/templates/**/*.html",
+  "web/static/css/*.css",
+  "web/static/js/*.js",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

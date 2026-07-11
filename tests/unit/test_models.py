@@ -9,3 +9,4 @@ def test_research_result_serializes_to_dict():
     payload = result.to_dict()
     assert payload["domain"] == "example.com"
     assert payload["score"]["total"] >= 0
+    assert payload["research_fields"]["summary"] == "Booking software for teams"

@@ -3,6 +3,16 @@ import unicodedata
 from urllib.parse import urljoin, urlparse
 
 INTERESTING_PATH_PARTS = [
+    "about",
+    "company",
+    "products",
+    "services",
+    "solutions",
+    "industries",
+    "customers",
+    "case-studies",
+    "locations",
+    "team",
     "pricing",
     "precios",
     "plans",
@@ -22,6 +32,11 @@ INTERESTING_PATH_PARTS = [
     "app",
     "careers",
     "jobs",
+    "partners",
+    "integrations",
+    "security",
+    "news",
+    "press",
 ]
 
 

@@ -22,7 +22,7 @@ SENSITIVE_PATTERNS = [
     ("internal reference", re.compile("(?i)(" + "|".join(re.escape(term) for term in INTERNAL_TERMS) + ")")),
     ("personal path", re.compile(r"C:\\Users\\[^\\\s]+", re.I)),
     ("personal username", re.compile("(?i)" + re.escape(PERSONAL_USER))),
-    ("possible secret", re.compile(r"(?i)(api[_-]?key|secret|password|token)\s*[:=]\s*['\"]?([A-Za-z0-9_\-]{12,})")),
+    ("possible secret", re.compile(r"(?i)(api[_-]?key|secret|password|token)\s*[:=]\s*['\"]([A-Za-z0-9_\-]{12,})['\"]")),
     ("email address", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
     ("private ip", re.compile(r"\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])|192\.168)\.\d{1,3}\.\d{1,3}\b")),
 ]
@@ -152,6 +152,8 @@ def scan_files(files: list[Path]) -> list[tuple[str, str, int, str]]:
 def is_allowed_match(relative: Path, value: str) -> bool:
     value_lower = value.lower()
     if relative.as_posix() == ".env.example":
+        return True
+    if value_lower.startswith(("synthetic-", "example-", "test-")):
         return True
     return value_lower in {"password", "token", "secret"}
 

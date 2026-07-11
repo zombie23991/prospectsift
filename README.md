@@ -10,12 +10,15 @@ FastAPI demo application.
 
 - Analyze one domain or a list of domains.
 - Extract current web pages, Firecrawl pages, or Common Crawl records through providers.
-- Detect configurable volume, complexity, support maturity, contact and timing signals.
+- Detect generic company scale, operating complexity, contact and growth signals.
+- Configure the business information collected for every company.
 - Score prospects with a transparent rules engine.
 - Return structured Python objects without writing files by default.
 - Export results explicitly to CSV.
 - Run without paid APIs, local AI, SQLite, or the web UI.
 - Use optional Ollama support for local message generation.
+- Configure providers through TOML, environment variables, CLI, Python, or Settings.
+- Store local credentials in the operating-system keyring when available.
 
 ## Installation
 
@@ -98,6 +101,31 @@ The default profile scores public signals into:
 The score is rules-based and transparent. Local AI providers can add messaging,
 but they do not replace the score.
 
+## Research fields
+
+ProspectSift collects generic company metadata by default. Semantic fields such
+as industry, business model, products, target customers, locations, and
+technologies are configurable. When AI is enabled, the selected provider fills
+those fields using extracted website evidence.
+
+```python
+from prospectsift import AnalysisConfig, ResearchFieldDefinition
+
+config = AnalysisConfig(
+    research_fields=(
+        ResearchFieldDefinition(
+            "certifications",
+            "Certifications",
+            "List publicly stated certifications and standards.",
+        ),
+    )
+)
+```
+
+The web application provides the same controls under **Settings > Research
+fields**. Field values are persisted with each result and included in CSV
+exports.
+
 ## Storage
 
 The core runs in memory by default. Persistent storage is opt-in:
@@ -109,7 +137,7 @@ storage = SQLiteStorage("prospects.db")
 result = analyze_domain("example.com", storage=storage)
 ```
 
-## UI Demo
+## Web Application
 
 ```bash
 prospectsift web
@@ -118,8 +146,14 @@ prospectsift web
 Or:
 
 ```bash
-uvicorn examples.web_app.main:app --reload
+uvicorn prospectsift.web.app:app --reload
 ```
+
+The first-run onboarding works without an account or paid provider. The
+application includes Prospects, Analyze, Runs, Chat, Settings, provider health
+checks, responsive navigation, and typed local persistence.
+
+Open `http://127.0.0.1:8765` after starting the server.
 
 ## Architecture
 

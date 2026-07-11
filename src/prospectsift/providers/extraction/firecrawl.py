@@ -1,4 +1,3 @@
-import os
 from typing import Any
 
 import requests
@@ -7,22 +6,25 @@ from prospectsift.config import AnalysisConfig
 from prospectsift.extraction.html import parse_page
 from prospectsift.extraction.links import find_relevant_links
 from prospectsift.models import ExtractedSite
+from prospectsift.secrets import EnvironmentSecretStore
 
 
 class FirecrawlProvider:
     name = "firecrawl"
 
+    def __init__(self, api_key: str | None = None, base_url: str = "https://api.firecrawl.dev") -> None:
+        self.api_key = api_key or EnvironmentSecretStore().get("firecrawl.api_key")
+        self.base_url = base_url.rstrip("/")
+
     def extract(self, domain: str, config: AnalysisConfig) -> ExtractedSite:
-        key = os.getenv("FIRECRAWL_KEY", "").strip()
-        if not key:
-            return ExtractedSite(domain=domain, pages=[], source=self.name, errors=["FIRECRAWL_KEY not set"])
-        base_url = os.getenv("FIRECRAWL_BASE_URL", "https://api.firecrawl.dev").rstrip("/")
-        homepage = self._scrape_url(f"https://{domain}", key, base_url, config)
+        if not self.api_key:
+            return ExtractedSite(domain=domain, pages=[], source=self.name, errors=["Firecrawl is not configured"])
+        homepage = self._scrape_url(f"https://{domain}", self.api_key, self.base_url, config)
         pages = [homepage]
         links = find_relevant_links(homepage.url, homepage.html, domain, config.max_pages - 1)
         for link in links:
             try:
-                pages.append(self._scrape_url(link, key, base_url, config))
+                pages.append(self._scrape_url(link, self.api_key, self.base_url, config))
             except Exception:
                 continue
             if len(pages) >= config.max_pages:

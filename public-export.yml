@@ -10,6 +10,8 @@ include:
   - .github/
   - pyproject.toml
   - README.md
+  - PRODUCT.md
+  - DESIGN.md
   - LICENSE
   - CONTRIBUTING.md
   - CODE_OF_CONDUCT.md
@@ -19,6 +21,7 @@ include:
   - .gitignore
   - .env.example
   - domains.example.txt
+  - prospectsift.example.toml
   - requirements-dev.txt
   - public-export.yml
 

@@ -20,10 +20,10 @@ def detect_signals(
     signals.extend(_detect_support_tools(html, profile))
     signals.extend(_detect_patterns(text, "volume", profile.volume, 3))
     signals.extend(_detect_patterns(text, "complexity", profile.complexity, 3))
-    signals.extend(_detect_patterns(text, "support", profile.support, 1))
+    signals.extend(_detect_patterns(text, "resource", profile.support, 1))
     signals.extend(_detect_patterns(text, "contact", profile.contact, 2))
     signals.extend(_detect_patterns(text, "timing", profile.timing, 2))
-    signals.extend(_support_maturity_signals(html, text, signals))
+    signals.extend(_public_presence_signals(html, text))
     return _unique_signals(signals)
 
 
@@ -32,7 +32,7 @@ def _detect_support_tools(html: str, profile: SignalProfile) -> list[DetectedSig
     found: list[DetectedSignal] = []
     for tool, patterns in profile.support_tools.items():
         if any(normalize_text(pattern) in normalized_html for pattern in patterns):
-            found.append(DetectedSignal(tool, "support_tool", 0, tool))
+            found.append(DetectedSignal(tool, "technology", 0, tool))
     return found
 
 
@@ -48,30 +48,21 @@ def _detect_patterns(
     return found
 
 
-def _support_maturity_signals(
-    html: str, visible_text: str, signals: list[DetectedSignal]
-) -> list[DetectedSignal]:
+def _public_presence_signals(html: str, visible_text: str) -> list[DetectedSignal]:
     normalized_html = normalize_text(html)
     normalized_text = normalize_text(visible_text)
-    has_tool = any(signal.group == "support_tool" for signal in signals)
-    maturity: list[DetectedSignal] = []
-    if not has_tool:
-        maturity.append(DetectedSignal("no_support_tool_detected", "low_maturity", 10))
+    presence: list[DetectedSignal] = []
     if re.search(r"[\w.+-]+@[\w.-]+\.[a-z]{2,}", html, re.I) or "mailto:" in normalized_html:
-        maturity.append(DetectedSignal("email_contact", "low_maturity", 4))
+        presence.append(DetectedSignal("email_contact", "contact", 2))
     if "<form" in normalized_html or "contact form" in normalized_text:
-        maturity.append(DetectedSignal("contact_form", "low_maturity", 4))
+        presence.append(DetectedSignal("contact_form", "contact", 2))
     if "whatsapp" in normalized_html or "wa.me/" in normalized_html:
-        maturity.append(DetectedSignal("whatsapp", "low_maturity", 4))
+        presence.append(DetectedSignal("whatsapp", "contact", 1))
     if contains_term(normalized_text, "faq"):
-        maturity.append(DetectedSignal("basic_faq", "low_maturity", 3))
-    if not any(term in normalized_text for term in ("help center", "knowledge base", "documentation")):
-        maturity.append(DetectedSignal("no_clear_help_center", "low_maturity", 3))
-    if "status page" not in normalized_text and "statuspage" not in normalized_html:
-        maturity.append(DetectedSignal("no_status_page", "low_maturity", 2))
-    if "live chat" not in normalized_text and "chat support" not in normalized_text:
-        maturity.append(DetectedSignal("no_visible_chat", "low_maturity", 2))
-    return maturity
+        presence.append(DetectedSignal("faq", "digital_presence", 1))
+    if any(term in normalized_text for term in ("documentation", "knowledge base", "resources")):
+        presence.append(DetectedSignal("public_resources", "digital_presence", 3))
+    return presence
 
 
 def normalize_text(value: str) -> str:

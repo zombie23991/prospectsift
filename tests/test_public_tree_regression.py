@@ -22,7 +22,8 @@ def test_public_tree_has_no_internal_references():
         ".codex",
         ".cursor",
         ".impeccable",
-        ".claude",
+            ".claude",
+            ".venv",
     }
     for path in root.rglob("*"):
         if not path.is_file() or any(part in excluded for part in path.parts):

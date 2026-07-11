@@ -24,3 +24,14 @@ def extract_json_object(raw_response: str) -> str | None:
     if start == -1 or end == -1 or end <= start:
         return None
     return raw_response[start : end + 1]
+
+
+def parse_research_fields(parsed: dict[str, Any]) -> dict[str, str]:
+    value = parsed.get("research_fields")
+    if not isinstance(value, dict):
+        return {}
+    return {
+        str(key): str(item).strip()
+        for key, item in value.items()
+        if isinstance(key, str) and isinstance(item, (str, int, float, bool)) and str(item).strip()
+    }

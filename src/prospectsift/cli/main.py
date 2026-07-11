@@ -3,7 +3,15 @@ import json
 import sys
 from pathlib import Path
 
-from prospectsift import AnalysisConfig, analyze_domain, analyze_domains, export_csv
+from prospectsift import (
+    AnalysisConfig,
+    SettingsResolver,
+    analyze_domain,
+    analyze_domains,
+    export_csv,
+)
+from prospectsift.providers.registry import ProviderRegistry
+from prospectsift.secrets import EnvironmentSecretStore
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,11 +30,26 @@ def main(argv: list[str] | None = None) -> int:
     web_parser.add_argument("--host", default="127.0.0.1")
     web_parser.add_argument("--port", type=int, default=8765)
 
+    providers_parser = subparsers.add_parser("providers", help="List or check providers")
+    providers_subparsers = providers_parser.add_subparsers(dest="providers_command")
+    providers_subparsers.add_parser("list", help="List available providers")
+    check_parser = providers_subparsers.add_parser("check", help="Check provider connections")
+    check_parser.add_argument("provider", nargs="?", help="Provider id")
+
+    config_parser = subparsers.add_parser("config", help="Inspect resolved configuration")
+    config_subparsers = config_parser.add_subparsers(dest="config_command")
+    config_subparsers.add_parser("show", help="Show resolved non-sensitive settings")
+    config_subparsers.add_parser("validate", help="Validate configuration")
+
     args = parser.parse_args(argv)
     if args.command == "analyze":
         return _run_analyze(args)
     if args.command == "web":
         return _run_web(args)
+    if args.command == "providers":
+        return _run_providers(args)
+    if args.command == "config":
+        return _run_config(args)
     parser.print_help()
     return 0
 
@@ -59,8 +82,42 @@ def _run_web(args: argparse.Namespace) -> int:
         import uvicorn
     except ImportError as exc:
         raise SystemExit("Install the web extra: pip install 'prospectsift[web]'") from exc
-    uvicorn.run("examples.web_app.main:app", host=args.host, port=args.port, reload=False)
+    uvicorn.run("prospectsift.web.app:app", host=args.host, port=args.port, reload=False)
     return 0
+
+
+def _run_providers(args: argparse.Namespace) -> int:
+    settings = SettingsResolver.load().settings
+    registry = ProviderRegistry.default(settings, EnvironmentSecretStore())
+    if args.providers_command == "check":
+        try:
+            health = registry.check(args.provider)
+        except KeyError as exc:
+            raise SystemExit(str(exc)) from exc
+        for item in health:
+            print(f"{item.provider_id}\t{item.status}\t{item.message}")
+        return 0
+    for definition in registry.list():
+        print(f"{definition.id}\t{definition.category}\t{definition.label}")
+    return 0
+
+
+def _run_config(args: argparse.Namespace) -> int:
+    try:
+        resolver = SettingsResolver.load()
+    except (OSError, ValueError) as exc:
+        print(f"Configuration is invalid: {exc}", file=sys.stderr)
+        return 1
+    if args.config_command == "show":
+        print(json.dumps(resolver.masked_dict(), ensure_ascii=False, indent=2))
+        for warning in resolver.deprecations:
+            print(f"Deprecated: {warning}", file=sys.stderr)
+        return 0
+    if args.config_command == "validate":
+        print("Configuration is valid.")
+        return 0
+    print("Choose config show or config validate", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

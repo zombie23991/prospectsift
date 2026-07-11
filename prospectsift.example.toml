@@ -1,0 +1,51 @@
+[analysis]
+max_pages = 8
+request_timeout_seconds = 20
+rate_limit_per_second = 1
+user_agent = "ProspectSift/0.1"
+respect_robots_txt = true
+save_html = false
+
+[research]
+fields = [
+  { key = "summary", label = "Company summary", instructions = "Summarize what the company does." },
+  { key = "industry", label = "Industry", instructions = "Identify the primary industry or category." },
+  { key = "business_model", label = "Business model", instructions = "Describe how the company appears to make money." },
+  { key = "products_services", label = "Products and services", instructions = "List the main products or services offered." },
+  { key = "target_customers", label = "Target customers", instructions = "Describe the customers or users being served." },
+  { key = "locations", label = "Locations", instructions = "Identify headquarters, countries, or operating locations." },
+  { key = "technologies", label = "Technologies", instructions = "List technologies or platforms supported by public evidence." },
+]
+
+[providers]
+serpapi_enabled = false
+
+[providers.extraction]
+order = ["requests", "commoncrawl"]
+requests_enabled = true
+commoncrawl_enabled = true
+commoncrawl_index = "CC-MAIN-2026-21"
+firecrawl_enabled = false
+firecrawl_base_url = "https://api.firecrawl.dev"
+
+[providers.llm]
+enabled = false
+name = "noop"
+ollama_enabled = false
+ollama_base_url = "http://localhost:11434"
+ollama_model = "llama3.1:8b"
+ollama_timeout_seconds = 300
+ai_api_enabled = false
+ai_api_vendor = "openai"
+ai_api_base_url = ""
+ai_api_model = ""
+ai_api_timeout_seconds = 60
+
+[storage]
+provider = "memory"
+sqlite_path = ".prospectsift/prospects.db"
+
+[ui]
+language = "en"
+theme = "system"
+onboarding_completed = false
