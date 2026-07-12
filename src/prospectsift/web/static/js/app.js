@@ -26,8 +26,52 @@ function setButtonLoading(button, label) {
   button.append(spinner, document.createTextNode(label));
 }
 
+function hideIntakeLauncher() {
+  const widgetRoot = document.querySelector("#intake-widget-host")?.shadowRoot;
+  if (!widgetRoot) return false;
+  if (widgetRoot.querySelector("[data-prospectsift-hide-launcher]")) return true;
+  const style = document.createElement("style");
+  style.setAttribute("data-prospectsift-hide-launcher", "");
+  style.textContent = ".w-launcher-wrap { display: none !important; }";
+  widgetRoot.append(style);
+  return true;
+}
+
+function loadIntakeWidget() {
+  const data = document.body.dataset;
+  if (!data.intakeWorkspaceKey || !data.intakeEmbedSlug) return false;
+  if (window.IntakeWidget || document.querySelector("#intake-widget-script")) return true;
+  window.intakeSettings = {
+    workspaceKey: data.intakeWorkspaceKey,
+    embedSlug: data.intakeEmbedSlug,
+    apiBaseUrl: data.intakeApiBaseUrl,
+    userContext: {
+      user_id: data.intakeUserId,
+      email: data.intakeUserEmail,
+      name: data.intakeUserName,
+      company: data.intakeCompany,
+      avatar_url: data.intakeAvatarUrl,
+    },
+  };
+  const script = document.createElement("script");
+  script.id = "intake-widget-script";
+  script.src = "https://app.intake.es/intake-widget.js";
+  script.async = true;
+  script.addEventListener("error", () => script.remove());
+  document.body.append(script);
+  return true;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   if (window.lucide) window.lucide.createIcons();
+
+  if (!hideIntakeLauncher()) {
+    const widgetObserver = new MutationObserver(() => {
+      if (hideIntakeLauncher()) widgetObserver.disconnect();
+    });
+    widgetObserver.observe(document.body, { childList: true });
+    window.setTimeout(() => widgetObserver.disconnect(), 30000);
+  }
 
   const sidebar = document.querySelector(".sidebar");
   const openButton = document.querySelector("[data-drawer-open]");
@@ -49,6 +93,35 @@ document.addEventListener("DOMContentLoaded", () => {
     sidebar?.querySelector("a, button")?.focus();
   });
   closeButtons.forEach((button) => button.addEventListener("click", closeDrawer));
+
+  document.querySelectorAll("[data-intake-support]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const startedAt = Date.now();
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      loadIntakeWidget();
+
+      const openSupport = () => {
+        if (window.IntakeWidget && typeof window.IntakeWidget.open === "function") {
+          hideIntakeLauncher();
+          window.IntakeWidget.open();
+          button.disabled = false;
+          button.removeAttribute("aria-busy");
+          if (sidebar?.classList.contains("is-open")) closeDrawer();
+          return;
+        }
+        if (Date.now() - startedAt < 5000) {
+          window.setTimeout(openSupport, 150);
+          return;
+        }
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+        showToast("Support could not load. Check your connection and try again.", "danger");
+      };
+
+      openSupport();
+    });
+  });
 
   const actionDrawer = document.querySelector(".action-drawer");
   const actionBackdrop = document.querySelector(".action-drawer-backdrop");
@@ -103,12 +176,48 @@ document.addEventListener("DOMContentLoaded", () => {
     button.addEventListener("click", () => dismissToast(button.closest(".toast")));
   });
 
+  document.querySelectorAll("[data-auto-submit]").forEach((control) => {
+    control.addEventListener("change", () => control.form?.requestSubmit());
+  });
+
   document.querySelectorAll("[data-row-href]").forEach((row) => {
     row.addEventListener("click", (event) => {
       if (event.target.closest("a, button, input, select, label")) return;
       window.location.assign(row.getAttribute("data-row-href"));
     });
   });
+
+  const recordTabs = [...document.querySelectorAll("[data-record-tab]")];
+  const recordPanels = [...document.querySelectorAll("[data-record-panel]")];
+  const activateRecordTab = (name, moveFocus = false) => {
+    const selectedTab = recordTabs.find((tab) => tab.getAttribute("data-record-tab") === name);
+    if (!selectedTab) return;
+    recordTabs.forEach((tab) => {
+      const active = tab === selectedTab;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+    });
+    recordPanels.forEach((panel) => {
+      panel.hidden = panel.getAttribute("data-record-panel") !== name;
+    });
+    if (moveFocus) selectedTab.focus();
+    window.history.replaceState(null, "", `#${name}`);
+  };
+  recordTabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => activateRecordTab(tab.getAttribute("data-record-tab")));
+    tab.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      let nextIndex = index;
+      if (event.key === "ArrowLeft") nextIndex = (index - 1 + recordTabs.length) % recordTabs.length;
+      if (event.key === "ArrowRight") nextIndex = (index + 1) % recordTabs.length;
+      if (event.key === "Home") nextIndex = 0;
+      if (event.key === "End") nextIndex = recordTabs.length - 1;
+      activateRecordTab(recordTabs[nextIndex].getAttribute("data-record-tab"), true);
+    });
+  });
+  if (recordTabs.length) activateRecordTab(window.location.hash.slice(1) || "overview");
 
   document.querySelectorAll("[data-analysis-form]").forEach((form) => {
     form.addEventListener("submit", () => {

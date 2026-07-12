@@ -17,7 +17,7 @@
 <div class="sidebar__section-label">Conversations</div>
 <nav class="sidebar-thread-list" aria-label="Recent conversations">
   {% for thread in chat_threads %}
-  <a class="sidebar-thread {% if selected and selected.domain == thread.domain %}is-active{% endif %}" href="/chat?prospect={{ thread.domain }}">
+  <a class="sidebar-thread {% if selected_thread_id == thread.id %}is-active{% endif %}" href="{{ thread.href }}">
     {{ icon('message-circle', 15) }}<span><strong>{{ thread.company }}</strong><small>{{ thread.preview }}</small></span>
   </a>
   {% else %}<p class="sidebar-empty">No conversations yet</p>{% endfor %}
@@ -32,6 +32,10 @@
 {% endif %}
 
 <nav class="sidebar__footer" aria-label="Project">
+  {% if not current_user %}<a class="nav-item" href="/register"><span class="nav-icon nav-icon--neutral">{{ icon('user-round-plus', 15) }}</span><span>Set up account</span></a>{% endif %}
+  {% if current_user %}<button class="nav-item sidebar-support" type="button" data-intake-support><span class="nav-icon nav-icon--neutral">{{ icon('life-buoy', 15) }}</span><span>Support</span></button>{% endif %}
   <a class="nav-item" href="/settings"><span class="nav-icon nav-icon--neutral">{{ icon('settings-2', 15) }}</span><span>Settings</span></a>
   <a class="nav-item" href="/api/docs"><span class="nav-icon nav-icon--neutral">{{ icon('braces', 15) }}</span><span>API</span></a>
+  {% include "components/sidebar_account.html" %}
+  <div class="sidebar-meta"><a class="sidebar-attribution" href="https://www.intake.es" rel="noreferrer">By Intake</a><span>v{{ version }}</span></div>
 </nav>

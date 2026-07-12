@@ -10,13 +10,10 @@ SECRET_ENV_NAMES = {
     "firecrawl.api_key": ("FIRECRAWL_API_KEY", "FIRECRAWL_KEY"),
     "serpapi.api_key": ("SERPAPI_API_KEY", "SERPAPI_KEY"),
     "openai_compatible.api_key": ("PROSPECTSIFT_OPENAI_COMPATIBLE_API_KEY",),
-    "ai_api.api_key": (
-        "PROSPECTSIFT_AI_API_KEY",
-        "OPENAI_API_KEY",
-        "ANTHROPIC_API_KEY",
-        "GEMINI_API_KEY",
-        "GOOGLE_API_KEY",
-    ),
+    "ai_api.api_key": ("PROSPECTSIFT_AI_API_KEY",),
+    "ai_api.openai.api_key": ("OPENAI_API_KEY",),
+    "ai_api.anthropic.api_key": ("ANTHROPIC_API_KEY",),
+    "ai_api.gemini.api_key": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
 }
 
 
@@ -152,7 +149,7 @@ class SecretMetadata:
 
     @property
     def masked(self) -> str:
-        return f"••••••••{self.last_four}" if self.configured else "Not configured"
+        return f"********{self.last_four}" if self.configured else "Not configured"
 
 
 def secret_metadata(provider: str, key: str, store: SecretStore) -> SecretMetadata:

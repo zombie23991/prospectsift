@@ -7,13 +7,13 @@
     <div class="view-toolbar__view">{{ icon('list', 15) }}<strong>All prospects</strong><span>· {{ total }}</span></div>
     <div class="view-toolbar__actions">
       <label class="compact-search">{{ icon('search', 15) }}<span class="sr-only">Search prospects</span><input id="prospect-search" type="search" name="q" value="{{ query }}" placeholder="Search"></label>
-      <label class="toolbar-select"><span>Filter</span><select name="category" onchange="this.form.submit()">{% for item in categories %}<option {% if item == selected_category %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
-      <label class="toolbar-select"><span>Sort</span><select name="sort" onchange="this.form.submit()"><option value="score_desc" {% if sort == 'score_desc' %}selected{% endif %}>Score high to low</option><option value="score_asc" {% if sort == 'score_asc' %}selected{% endif %}>Score low to high</option><option value="company_asc" {% if sort == 'company_asc' %}selected{% endif %}>Company A-Z</option></select></label>
+      <label class="toolbar-select"><span>Filter</span><select name="category" data-auto-submit>{% for item in categories %}<option {% if item == selected_category %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
+      <label class="toolbar-select"><span>Sort</span><select name="sort" data-auto-submit><option value="score_desc" {% if sort == 'score_desc' %}selected{% endif %}>Score high to low</option><option value="score_asc" {% if sort == 'score_asc' %}selected{% endif %}>Score low to high</option><option value="company_asc" {% if sort == 'company_asc' %}selected{% endif %}>Company A-Z</option></select></label>
     </div>
   </form>
   <div class="selection-toolbar" data-selection-toolbar hidden><strong><span data-selection-count>0</span> selected</strong><div><button class="button button--secondary" type="button" data-export-selected>{{ icon('download', 15) }} Export</button><button class="button button--danger" type="button" data-delete-selected>{{ icon('trash-2', 15) }} Delete</button></div></div>
   <div class="workspace-table-wrap">
-    <table class="data-table workspace-table prospect-table">
+    <table class="data-table workspace-table prospect-table"><colgroup><col class="column-check"><col class="column-company"><col class="column-domain"><col class="column-score"><col class="column-category"><col class="column-signals"><col class="column-date"></colgroup>
       <thead><tr><th class="check-cell"><input type="checkbox" data-select-all aria-label="Select all shown prospects"></th><th>Company</th><th>Domain</th><th>Score</th><th>Category</th><th>Signals</th><th>Analyzed</th></tr></thead>
       {% if prospects %}<tbody>{% for prospect in prospects %}
       <tr data-row-href="/prospects/{{ prospect.domain }}" data-prospect-row>

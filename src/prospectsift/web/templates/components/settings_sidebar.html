@@ -10,6 +10,10 @@
   <a class="nav-item {% if section == 'data' %}is-active{% endif %}" href="/settings/data">{{ icon('database') }}<span>Data</span></a>
 </nav>
 <nav class="sidebar__footer" aria-label="Settings help">
+  {% if not current_user %}<a class="nav-item" href="/register">{{ icon('user-round-plus') }}<span>Set up account</span></a>{% endif %}
+  {% if current_user %}<button class="nav-item sidebar-support" type="button" data-intake-support>{{ icon('life-buoy') }}<span>Support</span></button>{% endif %}
   <a class="nav-item" href="/api/docs">{{ icon('braces') }}<span>API</span></a>
   <a class="nav-item" href="https://github.com/zombie23991/prospectsift" rel="noreferrer">{{ icon('github') }}<span>GitHub</span></a>
+  {% include "components/sidebar_account.html" %}
+  <div class="sidebar-meta"><a class="sidebar-attribution" href="https://www.intake.es" rel="noreferrer">By Intake</a><span>v{{ version }}</span></div>
 </nav>

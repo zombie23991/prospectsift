@@ -9,13 +9,16 @@ include:
   - scripts/
   - .github/
   - pyproject.toml
+  - MANIFEST.in
   - README.md
   - PRODUCT.md
   - DESIGN.md
   - LICENSE
+  - NOTICE
   - CONTRIBUTING.md
   - CODE_OF_CONDUCT.md
   - SECURITY.md
+  - SUPPORT.md
   - CHANGELOG.md
   - ROADMAP.md
   - .gitignore
@@ -24,6 +27,10 @@ include:
   - prospectsift.example.toml
   - requirements-dev.txt
   - public-export.yml
+  - AGENTS.md
+  - CLAUDE.md
+  - GEMINI.md
+  - .cursor/rules/prospectsift.mdc
 
 exclude:
   - .git/
@@ -31,7 +38,6 @@ exclude:
   - private_profiles/
   - profiles_private/
   - .codex/
-  - .cursor/
   - .impeccable/
   - .claude/
   - "*.sqlite"

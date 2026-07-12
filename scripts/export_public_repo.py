@@ -33,6 +33,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--output", type=Path, default=ROOT.parent / "prospectsift-public")
     parser.add_argument("--commit", action="store_true", help="Create an initial commit in the exported repo")
+    parser.add_argument("--force", action="store_true", help="Replace an existing output directory")
     args = parser.parse_args()
 
     include, exclude = read_export_config(CONFIG)
@@ -57,6 +58,8 @@ def main() -> int:
     if output == ROOT.resolve() or ROOT.resolve() in output.parents:
         raise SystemExit("Output must be outside the private repository")
     if output.exists():
+        if not args.force:
+            raise SystemExit("Output already exists. Pass --force to replace it")
         shutil.rmtree(output)
     output.mkdir(parents=True)
 
@@ -153,6 +156,10 @@ def is_allowed_match(relative: Path, value: str) -> bool:
     value_lower = value.lower()
     if relative.as_posix() == ".env.example":
         return True
+    if "@" in value_lower:
+        return value_lower.endswith(
+            ("@example.com", "@example.org", "@example.net", "@example.invalid")
+        )
     if value_lower.startswith(("synthetic-", "example-", "test-")):
         return True
     return value_lower in {"password", "token", "secret"}

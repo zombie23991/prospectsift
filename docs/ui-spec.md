@@ -10,15 +10,16 @@ decorative charts, and elevated panels do not.
 
 ## Navigation
 
-The main sidebar contains the ProspectSift workspace switcher, search and quick
-analysis actions, then the real product routes: Prospects, Analyze, Runs, and
-Chat. Settings, Documentation, GitHub, and the version sit at the bottom. Items
-are 32-36px high with small line icons and a neutral active background.
+The main sidebar begins with Workspace/Chat modes and a contextual primary action.
+Workspace contains Prospects, Analyze, and Runs. Chat replaces that list with
+recent conversations. Support, Settings, API, the local account menu, Intake
+attribution, and version sit at the bottom. Items are 32-36px high with small line
+icons and a neutral active background.
 
-Settings is a separate navigation mode using the same 254px rail. Its header is
-`Close Settings`, returning to Prospects. Groups are General, Providers, Data,
-Project, and Help. Only ProspectSift capabilities appear. Mobile and tablet use
-the same navigation in a drawer.
+Settings is a separate navigation mode using the same 254px rail. Its header
+returns to Prospects. Sections are General, Research fields, Providers, and Data.
+Support, API, GitHub, account, attribution, and version remain available at the
+bottom. Mobile and tablet use the same navigation in a drawer.
 
 ## Tables
 

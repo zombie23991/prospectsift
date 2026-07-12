@@ -1,5 +1,10 @@
 """Public API for ProspectSift."""
 
+__author__ = "Intake"
+__copyright__ = "Copyright 2026 Intake"
+__url__ = "https://www.intake.es"
+__version__ = "0.1.0"
+
 from prospectsift.api import (
     analyze_domain,
     analyze_domains,
@@ -36,6 +41,7 @@ from prospectsift.storage.memory import MemoryStorage
 from prospectsift.storage.sqlite import SQLiteStorage
 
 __all__ = [
+    "__version__",
     "AnalysisConfig",
     "AnalysisSettings",
     "AppSettings",

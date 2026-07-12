@@ -39,5 +39,8 @@ domains.txt
 .cursor/
 .impeccable/
 .claude/
+!.cursor/
+!.cursor/rules/
+!.cursor/rules/prospectsift.mdc
 private_profiles/
 profiles_private/

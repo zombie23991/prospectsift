@@ -1,0 +1,10 @@
+---
+description: Canonical architecture, security, testing, and contribution rules for ProspectSift
+globs:
+alwaysApply: true
+---
+
+Follow @AGENTS.md for every repository task. In particular, preserve the
+local-first architecture, Intake attribution, secret-handling boundaries,
+synthetic test-data policy, and required validation commands.
+

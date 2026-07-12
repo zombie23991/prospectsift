@@ -1,0 +1,19 @@
+{% from "components/macros.html" import icon %}
+{% if current_user %}
+<details class="sidebar-account">
+  <summary aria-label="Open account menu">
+    {% if current_user.avatar_url %}<img class="sidebar-account__avatar" src="{{ current_user.avatar_url }}" alt="">
+    {% else %}<span class="sidebar-account__avatar" aria-hidden="true">{{ current_user.name[:1]|upper }}</span>{% endif %}
+    <span class="sidebar-account__identity">
+      <strong>{{ current_user.name }}</strong>
+      <small>{{ current_organization.name }}</small>
+    </span>
+    {{ icon('chevrons-up-down', 14) }}
+  </summary>
+  <div class="sidebar-account__menu">
+    <span>{{ current_user.email }}</span>
+    <a href="/settings/general">{{ icon('user-round', 15) }} Account settings</a>
+    <form method="post" action="/logout"><button type="submit">{{ icon('log-out', 15) }} Sign out</button></form>
+  </div>
+</details>
+{% endif %}

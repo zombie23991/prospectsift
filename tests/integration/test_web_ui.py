@@ -9,6 +9,7 @@ from prospectsift.config import AppSettings, SettingsResolver
 from prospectsift.models import DiscoveredCompany
 from prospectsift.providers.llm.noop import NoopLLMProvider
 from prospectsift.web import app as web_app
+from prospectsift.web.auth import LocalAuthStore
 
 client = TestClient(web_app.app)
 
@@ -26,9 +27,14 @@ def wait_for_run(response, timeout=3):
 
 @pytest.fixture(autouse=True)
 def clear_web_state(monkeypatch, tmp_path):
+    client.cookies.clear()
     web_app.memory_results.clear()
     web_app.run_store.clear()
     web_app.chat_store.clear_all()
+    store = LocalAuthStore(tmp_path / "auth.db")
+    owner, _ = store.create_owner("Test Workspace", "Test Owner", "owner@example.com", "test-password")
+    monkeypatch.setattr(web_app, "auth_store", store)
+    client.cookies.set(web_app.SESSION_COOKIE, store.create_session(owner.id))
     monkeypatch.setattr(web_app, "LOCAL_STATE", tmp_path / "ui-settings.json")
     monkeypatch.setattr(web_app, "_settings", lambda: AppSettings())
 
@@ -48,6 +54,21 @@ def test_root_always_renders_application_navigation():
     assert 'class="nav-icon nav-icon--amber"' not in response.text
     assert 'class="nav-icon nav-icon--blue"' not in response.text
     assert response.text.count('class="nav-icon nav-icon--neutral"') >= 4
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["cache-control"] == "no-store"
+    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+
+
+def test_cross_origin_form_submissions_are_blocked():
+    response = client.post(
+        "/logout",
+        headers={"Origin": "https://malicious.example"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 403
+    assert response.headers["x-frame-options"] == "DENY"
 
 
 def test_workspace_routes_keep_main_navigation_visible():
@@ -57,6 +78,15 @@ def test_workspace_routes_keep_main_navigation_visible():
         assert 'id="app-sidebar"' in response.text
         assert 'href="/prospects"' in response.text
         assert 'href="/settings"' in response.text
+
+
+def test_templates_do_not_require_inline_scripts_or_event_handlers():
+    prospects = client.get("/prospects")
+    runs = client.get("/runs")
+
+    assert "onchange=" not in prospects.text
+    assert "onchange=" not in runs.text
+    assert "data-auto-submit" in prospects.text
 
 
 def test_settings_routes_use_settings_navigation():
@@ -205,6 +235,9 @@ def test_analysis_creates_run_and_real_stored_prospect(monkeypatch):
     assert detail.status_code == 200
     assert "Score breakdown" in detail.text
     assert "Products and services" in detail.text
+    assert 'data-record-tab="overview"' in detail.text
+    assert 'data-record-panel="research" hidden' in detail.text
+    assert 'href="/analyze?mode=domains&domain=example.com"' in detail.text
     runs = client.get("/runs")
     assert "Completed" in runs.text
 
@@ -350,8 +383,52 @@ def test_chat_renders_disabled_and_empty_states(monkeypatch):
     monkeypatch.setattr(web_app, "_settings", lambda: enabled)
 
     empty = client.get("/chat")
-    assert "Analyze a company to start a conversation" in empty.text
-    assert 'href="/analyze">New analysis</a>' in empty.text
+    assert "Start a conversation" in empty.text
+    assert "Workspace chat" in empty.text
+    assert 'action="/chat/workspace/new"' in empty.text
+    assert "Workspace chat is still available" in empty.text
+
+
+def test_workspace_chat_starts_without_a_prospect_and_uses_all_workspace_context(monkeypatch):
+    monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
+    first_run = client.post("/analyze", data={"domain": "first.example"}, follow_redirects=False)
+    second_run = client.post("/analyze", data={"domain": "second.example"}, follow_redirects=False)
+    wait_for_run(first_run)
+    wait_for_run(second_run)
+    defaults = AppSettings()
+    enabled = replace(
+        defaults,
+        providers=replace(
+            defaults.providers,
+            llm=replace(defaults.providers.llm, enabled=True, name="ollama"),
+        ),
+    )
+    prompts = []
+
+    class CapturingProvider:
+        def complete_text(self, prompt):
+            prompts.append(prompt)
+            return "Prioritize the first company."
+
+    monkeypatch.setattr(web_app, "_settings", lambda: enabled)
+    monkeypatch.setattr(web_app, "build_llm_provider", lambda *args: CapturingProvider())
+
+    started = client.post("/chat/workspace/new", follow_redirects=False)
+    thread_id = started.headers["location"].split("thread=", 1)[1]
+    empty_thread = client.get(started.headers["location"])
+    response = client.post(
+        "/chat",
+        data={"thread": thread_id, "message": "Which company should we prioritize?"},
+    )
+
+    assert started.status_code == 303
+    assert "Ask your workspace" in empty_thread.text
+    assert response.status_code == 200
+    assert "Prioritize the first company" in response.text
+    assert "first.example" in prompts[0]
+    assert "second.example" in prompts[0]
+    assert "No single prospect is selected" in prompts[0]
+    assert len(web_app.chat_store.list(thread_id)) == 2
 
 
 def test_chat_includes_only_the_last_eight_messages_as_context(monkeypatch):
@@ -552,3 +629,134 @@ def test_chat_sidebar_lists_threads_and_new_chat_picker(monkeypatch):
     assert 'class="sidebar-thread-list"' in response.text
     assert "Start a conversation" in response.text
     assert 'data-lead-picker-search' in response.text
+
+
+def test_first_registration_enables_local_login_and_logout(monkeypatch, tmp_path):
+    client.cookies.clear()
+    monkeypatch.setattr(web_app, "auth_store", LocalAuthStore(tmp_path / "empty-auth.db"))
+    setup_redirect = client.get("/prospects", follow_redirects=False)
+    setup_api = client.get("/api/runs/missing")
+
+    assert setup_redirect.headers["location"] == "/register"
+    assert setup_api.status_code == 401
+
+    register = client.post(
+        "/register",
+        data={
+            "organization_name": "Acme Research",
+            "name": "Ada Owner",
+            "email": "ada@example.com",
+            "password": "secure-password",
+        },
+        follow_redirects=False,
+    )
+
+    assert register.status_code == 303
+    assert register.headers["location"] == "/prospects"
+    assert "prospectsift_session" in register.headers["set-cookie"]
+    assert client.get("/prospects").status_code == 200
+
+    logout = client.post("/logout", follow_redirects=False)
+    protected = client.get("/prospects", follow_redirects=False)
+    unauthorized_api = client.get("/api/runs/missing")
+    bad_login = client.post(
+        "/login",
+        data={"email": "ada@example.com", "password": "wrong-password"},
+    )
+    login = client.post(
+        "/login",
+        data={"email": "ada@example.com", "password": "secure-password"},
+        follow_redirects=False,
+    )
+
+    assert logout.status_code == 303
+    assert protected.headers["location"].startswith("/login?next=")
+    assert protected.headers["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in protected.headers["content-security-policy"]
+    assert unauthorized_api.status_code == 401
+    assert bad_login.status_code == 400
+    assert login.status_code == 303
+
+
+def test_owner_manages_organization_members_and_uses_fixed_intake_widget(monkeypatch, tmp_path):
+    client.cookies.clear()
+    monkeypatch.setattr(web_app, "auth_store", LocalAuthStore(tmp_path / "owner-auth.db"))
+    client.post(
+        "/register",
+        data={
+            "organization_name": "Acme",
+            "name": "Ada",
+            "email": "ada@example.com",
+            "password": "secure-password",
+        },
+    )
+    general = client.get("/settings/general")
+    assert "Organization" in general.text
+    assert 'data-intake-support' in general.text
+    assert 'action="/settings/intake"' not in general.text
+    assert "Connection details" not in general.text
+    initial_page = client.get("/prospects")
+    assert "intake-widget.js" not in initial_page.text
+    assert 'data-intake-support' in initial_page.text
+    assert 'class="sidebar-account"' in initial_page.text
+    assert 'class="account-menu"' not in initial_page.text
+    assert "v0.1.0" in initial_page.text
+    assert "pk_live_i3PL3VwnFx8TF-yIcm2pu4hzEfEcPgud" in initial_page.text
+
+    organization = client.post(
+        "/settings/organization",
+        data={"name": "Acme Research"},
+        follow_redirects=False,
+    )
+    member = client.post(
+        "/settings/members",
+        data={
+            "name": "Grace Member",
+            "email": "grace@example.com",
+            "password": "another-password",
+        },
+        follow_redirects=False,
+    )
+    widget_settings = client.post(
+        "/settings/intake",
+        data={
+            "workspace_key": "pk_live_test",
+            "embed_slug": "main-chat-widget",
+            "api_base_url": "https://api.intake.es/v1",
+        },
+        follow_redirects=False,
+    )
+    page = client.get("/prospects")
+
+    assert organization.status_code == member.status_code == 303
+    assert widget_settings.status_code == 404
+    assert "intake-widget.js" not in page.text
+    assert "window.IntakeWidget.open()" not in page.text
+    assert "ada@example.com" in page.text
+    assert "Acme Research" in page.text
+
+    scripts = client.get("/static/js/app.js")
+    assert 'window.IntakeWidget.open()' in scripts.text
+    assert 'script.src = "https://app.intake.es/intake-widget.js"' in scripts.text
+    assert 'data-intake-support' in scripts.text
+    assert ".w-launcher-wrap { display: none !important; }" in scripts.text
+
+
+def test_prospect_detail_tabs_and_dense_list_have_working_controls(monkeypatch):
+    monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
+    monkeypatch.setattr(web_app, "build_llm_provider", lambda *args: NoopLLMProvider())
+    analysis = client.post("/analyze", data={"domain": "example.com"}, follow_redirects=False)
+    wait_for_run(analysis)
+
+    detail = client.get("/prospects/example.com")
+    prospects = client.get("/prospects")
+    scripts = client.get("/static/js/app.js")
+    styles = client.get("/static/css/app.css")
+
+    assert 'role="tablist"' in detail.text
+    assert detail.text.count('role="tabpanel"') == 4
+    assert "activateRecordTab" in scripts.text
+    assert "ArrowRight" in scripts.text
+    assert '<col class="column-company">' in prospects.text
+    assert ".prospect-table { min-width: 900px; table-layout: fixed; }" in styles.text
+    assert ".workspace-table-wrap { min-height:" not in styles.text

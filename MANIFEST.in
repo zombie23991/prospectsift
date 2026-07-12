@@ -1,0 +1,24 @@
+include LICENSE
+include NOTICE
+include README.md
+include CHANGELOG.md
+include CODE_OF_CONDUCT.md
+include CONTRIBUTING.md
+include SECURITY.md
+include SUPPORT.md
+include ROADMAP.md
+include PRODUCT.md
+include DESIGN.md
+include AGENTS.md
+include CLAUDE.md
+include GEMINI.md
+include .env.example
+include domains.example.txt
+include prospectsift.example.toml
+include requirements-dev.txt
+include public-export.yml
+recursive-include docs *.md
+recursive-include examples *.py
+recursive-include scripts *.py
+recursive-include .github *.md *.yml
+recursive-include .cursor *.mdc

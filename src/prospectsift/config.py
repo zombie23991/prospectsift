@@ -60,7 +60,7 @@ class ExtractionProviderSettings:
     order: tuple[str, ...] = ("requests", "commoncrawl")
     requests_enabled: bool = True
     commoncrawl_enabled: bool = True
-    commoncrawl_index: str = "CC-MAIN-2026-21"
+    commoncrawl_index: str = "CC-MAIN-2026-25"
     firecrawl_enabled: bool = False
     firecrawl_base_url: str = "https://api.firecrawl.dev"
 
@@ -135,7 +135,7 @@ class AnalysisConfig:
     request_timeout: int = 20
     user_agent: str = "ProspectSift/0.1"
     rate_limit_seconds: float = 0.0
-    commoncrawl_index: str = "CC-MAIN-2026-21"
+    commoncrawl_index: str = "CC-MAIN-2026-25"
     save_html: bool = False
     use_storage: bool = False
     extraction_providers: tuple[str, ...] = ("requests", "commoncrawl")

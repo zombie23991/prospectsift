@@ -24,7 +24,7 @@ serpapi_enabled = false
 order = ["requests", "commoncrawl"]
 requests_enabled = true
 commoncrawl_enabled = true
-commoncrawl_index = "CC-MAIN-2026-21"
+commoncrawl_index = "CC-MAIN-2026-25"
 firecrawl_enabled = false
 firecrawl_base_url = "https://api.firecrawl.dev"
 

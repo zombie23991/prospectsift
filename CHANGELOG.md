@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-- Initial ProspectSift package structure.
+- Initial alpha release of the ProspectSift package.
 - Public Python API, CLI, providers, storage and CSV export.
 - FastAPI/Jinja application with responsive navigation, onboarding, prospects,
   analysis, runs, chat, provider settings, and prospect detail.
@@ -13,3 +13,8 @@
 - Public export script and documentation.
 - Configurable generic research fields across AI extraction, Settings,
   persistence, prospect detail, Chat context, and CSV exports.
+- Natural-language SerpAPI discovery with filtering and background run progress.
+- Mandatory local organizations, users, salted password hashes, and sessions.
+- Workspace-wide and per-prospect Chat with isolated in-process history.
+- Intake attribution, lazy-loaded support, security headers, and cross-origin form protection.
+- Python 3.11-3.13 CI, safe public export, canonical Apache-2.0 license, and agent guidance.

@@ -5,13 +5,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
+  <meta name="author" content="Intake - https://www.intake.es">
   <title>{{ title }} · ProspectSift</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/reset.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/components.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
 </head>
-<body>
+<body{% if current_user and current_organization %} data-intake-workspace-key="{{ intake_widget.workspace_key }}" data-intake-embed-slug="{{ intake_widget.embed_slug }}" data-intake-api-base-url="{{ intake_widget.api_base_url }}" data-intake-user-id="{{ current_user.id }}" data-intake-user-email="{{ current_user.email }}" data-intake-user-name="{{ current_user.name }}" data-intake-company="{{ current_organization.name }}" data-intake-avatar-url="{{ current_user.avatar_url }}"{% endif %}>
   <a class="skip-link" href="#main-content">Skip to content</a>
   <div class="app-shell {% if settings_mode %}app-shell--settings{% endif %}">
     <div class="drawer-backdrop" data-drawer-close hidden></div>

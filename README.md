@@ -1,211 +1,242 @@
 # ProspectSift
 
-Turn company domains into researched, scored and outreach-ready prospects.
+[![CI](https://github.com/zombie23991/prospectsift/actions/workflows/ci.yml/badge.svg)](https://github.com/zombie23991/prospectsift/actions/workflows/ci.yml)
+[![Security](https://github.com/zombie23991/prospectsift/actions/workflows/security.yml/badge.svg)](https://github.com/zombie23991/prospectsift/actions/workflows/security.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](https://www.python.org/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-ProspectSift is an open-source company research and lead-scoring toolkit.
-Use it as a Python library, from the command line, or through the included
-FastAPI demo application.
+Local-first company discovery, public-web research, and transparent prospect scoring.
 
-## Features
+ProspectSift turns company domains into structured research that can be inspected,
+scored, queried, and exported. It is usable as a Python library, a CLI, or a
+packaged FastAPI web application. AI is optional: extraction and deterministic
+scoring work without a paid API or local model.
 
-- Discover companies from a natural-language search with your own SerpAPI key.
-- Analyze one domain or a list of domains.
-- Extract current web pages, Firecrawl pages, or Common Crawl records through providers.
-- Detect generic company scale, operating complexity, contact and growth signals.
-- Configure the business information collected for every company.
-- Score prospects with a transparent rules engine.
-- Return structured Python objects without writing files by default.
-- Export results explicitly to CSV.
-- Run without paid APIs, local AI, SQLite, or the web UI.
-- Use optional Ollama support for local message generation.
-- Configure providers through TOML, environment variables, CLI, Python, or Settings.
-- Store local credentials in the operating-system keyring when available.
+Created and maintained by [Intake](https://www.intake.es).
 
-## Installation
+> **Project status:** `0.1.0` alpha. Public APIs and storage migrations are tested,
+> but self-hosters should review the limitations and security model before exposing
+> the web application beyond localhost.
+
+## What It Does
+
+- Discovers official company domains from natural-language queries through SerpAPI.
+- Analyzes one domain, many domains, or a TXT/CSV input.
+- Extracts public pages through Requests, Common Crawl, or Firecrawl.
+- Detects generic company scale, complexity, contactability, and growth signals.
+- Scores prospects with an inspectable rules engine rather than an AI-only score.
+- Collects configurable research fields such as industry, products, customers,
+  locations, technologies, or project-specific fields.
+- Supports Ollama, OpenAI, Anthropic Claude, Google Gemini, and compatible AI APIs.
+- Provides workspace-wide and per-prospect Chat using saved research as context.
+- Stores results in memory by default or SQLite when explicitly enabled.
+- Exports CSV only when requested.
+- Keeps provider credentials in environment variables, the OS keyring, or process memory.
+
+## Quick Start From Source
+
+Prerequisites: Python 3.11, 3.12, or 3.13 and Git.
 
 ```bash
-pip install prospectsift
+git clone https://github.com/zombie23991/prospectsift.git
+cd prospectsift
+python -m venv .venv
 ```
 
-For the web demo and local LLM provider:
+Activate the environment:
 
 ```bash
-pip install "prospectsift[web,ollama]"
+# macOS or Linux
+source .venv/bin/activate
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
 ```
 
-For development:
+Install the web application and run it locally:
 
 ```bash
-pip install -e ".[dev,web,ollama,firecrawl,serpapi]"
+python -m pip install --upgrade pip
+python -m pip install -e ".[web]"
+prospectsift web
 ```
 
-## Quickstart CLI
+Open `http://127.0.0.1:8765`. The first visit creates a local organization and
+owner account. No default credentials are installed.
+
+For library and CLI use only:
+
+```bash
+python -m pip install -e .
+prospectsift analyze example.com
+```
+
+The package name is reserved for the planned PyPI release. Until that release is
+published, install from a tagged source checkout rather than assuming
+`pip install prospectsift` is available.
+
+See [Installation](docs/installation.md) for extras, upgrades, Windows notes, and
+uninstallation.
+
+## CLI
+
+Analyze a domain:
 
 ```bash
 prospectsift analyze example.com
-prospectsift analyze --file domains.example.txt
 ```
 
-## Quickstart Python
+Analyze a list and explicitly write CSV:
 
-```python
-from prospectsift import analyze_domain
-
-result = analyze_domain("example.com")
-
-print(result.score.total)
-print(result.category)
+```bash
+prospectsift analyze --file domains.example.txt --csv prospects.csv
 ```
 
-## Configuration
+Inspect non-sensitive configuration and provider health:
+
+```bash
+prospectsift config validate
+prospectsift config show
+prospectsift providers list
+prospectsift providers check
+```
+
+## Python API
 
 ```python
 from prospectsift import AnalysisConfig, analyze_domain
 
 config = AnalysisConfig(
     max_pages=5,
-    save_html=False,
-    use_storage=False,
     extraction_providers=("requests", "commoncrawl"),
     llm_provider="noop",
+    save_html=False,
+    use_storage=False,
 )
 
 result = analyze_domain("example.com", config=config)
+
+print(result.company)
+print(result.score.total)
+print(result.category)
+print([signal.name for signal in result.signals])
 ```
 
-See [docs/configuration.md](docs/configuration.md).
+Core calls return typed objects and do not write files unless storage or export is
+explicitly supplied.
 
-## Providers
+## Discovery
 
-Extraction providers:
-
-- `RequestsProvider`
-- `FirecrawlProvider`
-- `CommonCrawlProvider`
-
-LLM providers:
-
-- `NoopLLMProvider`
-- `OllamaProvider`
-
-See [docs/providers.md](docs/providers.md).
-
-## Scoring
-
-The default profile scores public signals into:
-
-- `Top prospect`
-- `Strong prospect`
-- `Manual review`
-- `Low priority`
-
-The score is rules-based and transparent. Local AI providers can add messaging,
-but they do not replace the score.
-
-## Research fields
-
-ProspectSift collects generic company metadata by default. Semantic fields such
-as industry, business model, products, target customers, locations, and
-technologies are configurable. When AI is enabled, the selected provider fills
-those fields using extracted website evidence.
-
-```python
-from prospectsift import AnalysisConfig, ResearchFieldDefinition
-
-config = AnalysisConfig(
-    research_fields=(
-        ResearchFieldDefinition(
-            "certifications",
-            "Certifications",
-            "List publicly stated certifications and standards.",
-        ),
-    )
-)
-```
-
-The web application provides the same controls under **Settings > Research
-fields**. Field values are persisted with each result and included in CSV
-exports.
-
-## Company Discovery
-
-Discovery is provider-based and optional. Connect SerpAPI under **Settings >
-Providers**, then describe the companies you need in **Analyze > Discover**.
-ProspectSift resolves official domains and starts the normal extraction and
-scoring pipeline for each result.
-
-The same capability is available through the Python API:
+Discovery is optional and requires the user's SerpAPI key. Manual domain and file
+analysis remain available without it.
 
 ```python
 from prospectsift import discover_companies
 from prospectsift.providers.discovery import SerpAPIDiscoveryProvider
 
 provider = SerpAPIDiscoveryProvider("your-serpapi-key")
-companies = discover_companies("B2B booking software in Spain", provider=provider)
+companies = discover_companies(
+    "B2B booking software companies in Spain",
+    limit=10,
+    provider=provider,
+)
 ```
 
-Direct domain and file analysis remain available without a discovery provider.
+The discovery provider filters duplicate results, social networks, directories,
+and non-official domains before analysis.
 
-## Storage
+## AI Is Optional
 
-The core runs in memory by default. Persistent storage is opt-in:
+With AI disabled, ProspectSift still extracts pages, detects signals, scores
+prospects, stores typed results, and exports CSV. AI can add semantic research
+fields, messages, and Chat.
 
-```python
-from prospectsift import SQLiteStorage, analyze_domain
+Supported AI paths:
 
-storage = SQLiteStorage("prospects.db")
-result = analyze_domain("example.com", storage=storage)
-```
+- **Ollama:** local model endpoint; no hosted API key.
+- **AI API:** OpenAI, Anthropic Claude, Google Gemini, or a configured vendor endpoint.
+- **OpenAI-compatible:** custom endpoint implementing the expected chat API.
+
+Credentials are not accepted as command-line arguments and are never returned in
+full by the UI or `config show`. See [Providers](docs/providers.md) and
+[Configuration](docs/configuration.md).
 
 ## Web Application
 
-```bash
-prospectsift web
-```
+The web application includes:
 
-Or:
+- mandatory local sign-in and a local organization;
+- natural-language discovery and manual analysis;
+- background runs with progress and partial results;
+- a dense prospect table, filters, selection, export, and deletion;
+- configurable research fields and provider settings;
+- per-prospect and workspace-wide AI Chat;
+- memory or SQLite result storage.
 
-```bash
-uvicorn prospectsift.web.app:app --reload
-```
+The default server binds to `127.0.0.1`. Local authentication is designed for a
+trusted self-hosted installation, not as an internet-facing identity platform.
+Use a TLS reverse proxy and additional access controls before changing the bind
+address. See [Web application](docs/web-app.md) and [Security](SECURITY.md).
 
-The first-run onboarding works without an account or paid provider. The
-application includes Prospects, natural-language discovery, background analysis
-runs, per-prospect Chat, Settings, provider health checks, responsive navigation,
-and typed local persistence.
+## Data And Privacy
 
-Open `http://127.0.0.1:8765` after starting the server.
+- Extracted content is treated as untrusted reference text.
+- HTML is not saved unless explicitly configured.
+- Results use memory storage by default.
+- Chat and run history are process-local in `0.1.0`.
+- API keys use environment variables, OS keyring, or process memory.
+- The Intake support script is loaded only after an authenticated user selects
+  **Support**. At that point, user ID, name, email, organization, optional avatar,
+  and the current page are sent to Intake's configured support API.
+
+Do not use ProspectSift to bypass access controls, evade captchas, scrape
+LinkedIn, harvest personal emails, or automate outreach without human review.
+See [Responsible use](docs/responsible-use.md).
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md).
+```text
+Python API / CLI / Web UI
+            |
+     Analysis orchestration
+       /       |        \
+ discovery  extraction   optional AI
+       \       |        /
+      typed research result
+          |          |
+   deterministic   memory / SQLite
+      scoring
+```
 
-## Limitations
+Provider interfaces keep hosted services out of the reusable core. See
+[Architecture](docs/architecture.md).
 
-ProspectSift provides research signals and scoring, not verified business truth.
-Common Crawl can be outdated, current websites can block requests, and generated
-messages require human review.
+## Documentation
 
-## Responsible Use
-
-Do not use ProspectSift to bypass protections, harvest personal emails, scrape
-LinkedIn, evade captchas, or send automated outreach without human review. You
-are responsible for complying with applicable law and website terms.
-
-See [docs/responsible-use.md](docs/responsible-use.md).
-
-## Roadmap
-
-See [ROADMAP.md](ROADMAP.md).
+| Topic | Document |
+| --- | --- |
+| Installation and upgrades | [docs/installation.md](docs/installation.md) |
+| Configuration precedence and environment | [docs/configuration.md](docs/configuration.md) |
+| Extraction, discovery, and AI providers | [docs/providers.md](docs/providers.md) |
+| Web app, local auth, storage, and deployment | [docs/web-app.md](docs/web-app.md) |
+| Architecture and extension points | [docs/architecture.md](docs/architecture.md) |
+| Responsible use | [docs/responsible-use.md](docs/responsible-use.md) |
+| Attribution and branding | [docs/attribution.md](docs/attribution.md) |
+| AI coding assistants | [docs/ai-assistants.md](docs/ai-assistants.md) |
+| User support | [SUPPORT.md](SUPPORT.md) |
+| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Security policy | [SECURITY.md](SECURITY.md) |
+| Public release process | [docs/publishing.md](docs/publishing.md) |
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, documentation fixes, provider integrations, and focused code changes
+are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+All fixtures must be synthetic and all code contributions are submitted under the
+Apache-2.0 license.
 
-## Security
+## License And Attribution
 
-See [SECURITY.md](SECURITY.md).
-
-## License
-
-Apache License 2.0. See [LICENSE](LICENSE).
+ProspectSift is licensed under the [Apache License 2.0](LICENSE). Attribution and
+third-party notices are recorded in [NOTICE](NOTICE). The license does not grant
+permission to use Intake trademarks as an endorsement of modified distributions.

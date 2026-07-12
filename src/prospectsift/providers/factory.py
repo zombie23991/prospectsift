@@ -85,10 +85,14 @@ def build_llm_provider(
     if config.llm_provider in {"ai_api", "openai_compatible"}:
         llm = settings.providers.llm
         use_legacy = config.llm_provider == "openai_compatible"
+        secret_key = "openai_compatible.api_key" if use_legacy else "ai_api.api_key"
+        api_key = resolved_secrets.get(secret_key)
+        if not use_legacy and not api_key:
+            api_key = resolved_secrets.get(f"ai_api.{llm.ai_api_vendor}.api_key")
         return AIAPIProvider(
             "custom" if use_legacy else llm.ai_api_vendor,
             llm.openai_compatible_base_url if use_legacy else llm.ai_api_base_url,
-            resolved_secrets.get("openai_compatible.api_key" if use_legacy else "ai_api.api_key"),
+            api_key,
             llm.openai_compatible_model if use_legacy else llm.ai_api_model,
             llm.openai_compatible_timeout_seconds if use_legacy else llm.ai_api_timeout_seconds,
         )

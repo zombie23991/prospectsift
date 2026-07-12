@@ -25,7 +25,7 @@
     <div class="analysis-panel analysis-panel--domains">
       <form class="analysis-entry-form" method="post" action="/analyze/multiple" data-analysis-form>
         <div class="analysis-label-row"><label for="domains">Domains</label><span>One per line · up to 100</span></div>
-        <textarea id="domains" name="domains" rows="10" placeholder="example.com&#10;example.org" required spellcheck="false"></textarea>
+        <textarea id="domains" name="domains" rows="10" placeholder="example.com&#10;example.org" required spellcheck="false">{{ domains_text }}</textarea>
         <div class="analysis-form-footer"><button class="button button--primary" type="submit">Analyze domains {{ icon('arrow-right') }}</button></div>
       </form>
     </div>
