@@ -3,9 +3,9 @@
 ## Theme
 
 ProspectSift uses a restrained, neutral product interface. Dense tables and
-settings surfaces should feel precise and quiet. Green is functional, not
-decorative: it marks the primary action, active selection, connected providers,
-and successful progress. Blue is reserved for links and secondary information.
+settings surfaces should feel precise and quiet. Violet marks primary actions
+and active navigation. Green is reserved for successful states, connected
+providers, and high scores. Blue is reserved for links and secondary information.
 
 ## Color
 
@@ -16,10 +16,10 @@ danger states. Never place large green or blue fills behind application content.
 
 ## Typography
 
-Use one open system stack: Inter when available, then `ui-sans-serif`,
-`system-ui`, platform sans-serif fonts, and Segoe UI. Product headings use a
-fixed compact scale. Labels and data use tabular numerals where alignment helps.
-Letter spacing remains zero.
+Use the platform-installed SF Pro family first, followed by Inter, Segoe UI,
+and the system sans-serif. Proprietary font binaries are not embedded or
+redistributed. Product headings use a fixed compact scale. Labels and data use
+tabular numerals where alignment helps. Letter spacing remains zero.
 
 ## Layout
 

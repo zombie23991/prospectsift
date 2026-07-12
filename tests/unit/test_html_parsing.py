@@ -8,3 +8,12 @@ def test_parse_page_extracts_metadata_and_visible_text():
     assert page.title == "Example SaaS"
     assert page.description == "Booking software for teams"
     assert "Booking platform" in page.text
+
+
+def test_parse_page_extracts_structured_company_name():
+    page = parse_page(
+        "https://acme.example",
+        '<meta property="og:site_name" content="Acme Corporation"><title>Automate everything</title>',
+    )
+
+    assert page.site_name == "Acme Corporation"

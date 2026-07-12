@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -82,7 +83,7 @@ def score_pages(
     first_page = pages[0]
     normalized = normalize_domain(domain or first_page.url)
     title = first_page.title
-    company = infer_company(normalized, title)
+    company = infer_company(normalized, title, first_page.site_name)
     return ResearchResult(
         domain=normalized,
         company=company,
@@ -104,12 +105,20 @@ def export_csv(results: list[ResearchResult], destination: str | Path) -> Path:
     return export_results_csv(results, destination)
 
 
-def infer_company(domain: str, title: str) -> str:
+def infer_company(domain: str, title: str, site_name: str = "") -> str:
+    if site_name:
+        clean_site_name = " ".join(site_name.split())
+        if len(clean_site_name) <= 60:
+            return clean_site_name
+    domain_label = domain.removeprefix("www.").split(".")[0]
     if title:
-        first_part = title.split("|")[0].split("-")[0].strip()
-        if first_part and len(first_part) <= 60:
-            return " ".join(first_part.split())
-    return domain.removeprefix("www.").split(".")[0].title()
+        first_part = re.split(r"\s+[|\-–—:]\s+", title, maxsplit=1)[0].strip()
+        words = first_part.split()
+        normalized_part = re.sub(r"[^a-z0-9]", "", first_part.lower())
+        normalized_domain = re.sub(r"[^a-z0-9]", "", domain_label.lower())
+        if 1 <= len(words) <= 4 and normalized_domain and normalized_domain in normalized_part:
+            return " ".join(words)
+    return domain_label.replace("-", " ").replace("_", " ").title()
 
 
 def _with_messaging(

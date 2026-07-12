@@ -9,6 +9,42 @@ from uuid import uuid4
 from prospectsift.models import ResearchResult
 
 
+@dataclass(frozen=True)
+class ChatMessage:
+    role: str
+    content: str
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+
+class ChatStore:
+    def __init__(self) -> None:
+        self._messages: dict[str, list[ChatMessage]] = {}
+        self._lock = RLock()
+
+    def list(self, domain: str) -> list[ChatMessage]:
+        with self._lock:
+            return list(self._messages.get(domain, ()))
+
+    def append(self, domain: str, role: str, content: str) -> ChatMessage:
+        if role not in {"user", "assistant"}:
+            raise ValueError("chat role must be user or assistant")
+        clean_content = content.strip()
+        if not clean_content:
+            raise ValueError("chat content cannot be empty")
+        message = ChatMessage(role=role, content=clean_content)
+        with self._lock:
+            self._messages.setdefault(domain, []).append(message)
+        return message
+
+    def clear(self, domain: str) -> None:
+        with self._lock:
+            self._messages.pop(domain, None)
+
+    def clear_all(self) -> None:
+        with self._lock:
+            self._messages.clear()
+
+
 @dataclass
 class AnalysisRun:
     id: str

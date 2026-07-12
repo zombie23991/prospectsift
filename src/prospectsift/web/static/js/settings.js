@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const providerId = button.getAttribute("data-check-provider");
       const original = button.textContent;
       button.disabled = true;
+      button.classList.add("is-loading");
       button.textContent = "Checking…";
       try {
         const response = await fetch(`/api/providers/${providerId}/check`, { method: "POST" });
@@ -17,6 +18,7 @@ document.addEventListener("DOMContentLoaded", () => {
         showToast(error.message || "Connection check failed.", "danger");
       } finally {
         button.disabled = false;
+        button.classList.remove("is-loading");
         button.textContent = original;
       }
     });

@@ -15,6 +15,7 @@ client = TestClient(web_app.app)
 def clear_web_state(monkeypatch, tmp_path):
     web_app.memory_results.clear()
     web_app.run_store.clear()
+    web_app.chat_store.clear_all()
     monkeypatch.setattr(web_app, "LOCAL_STATE", tmp_path / "ui-settings.json")
     monkeypatch.setattr(web_app, "_settings", lambda: AppSettings())
 
@@ -26,6 +27,14 @@ def test_root_always_renders_application_navigation():
     assert "Analyze" in response.text
     assert "Settings" in response.text
     assert 'id="app-sidebar"' in response.text
+    assert 'static/logo.svg' in response.text
+    assert 'class="sidebar-quickbar"' in response.text
+    assert "New analysis" in response.text
+    assert 'class="nav-icon nav-icon--violet"' in response.text
+    assert 'class="nav-icon nav-icon--green"' not in response.text
+    assert 'class="nav-icon nav-icon--amber"' not in response.text
+    assert 'class="nav-icon nav-icon--blue"' not in response.text
+    assert response.text.count('class="nav-icon nav-icon--neutral"') >= 5
 
 
 def test_workspace_routes_keep_main_navigation_visible():
@@ -33,7 +42,8 @@ def test_workspace_routes_keep_main_navigation_visible():
         response = client.get(path)
         assert response.status_code == 200, path
         assert 'id="app-sidebar"' in response.text
-        assert "Workspace" in response.text
+        assert 'href="/prospects"' in response.text
+        assert 'href="/settings"' in response.text
 
 
 def test_settings_routes_use_settings_navigation():
@@ -50,17 +60,15 @@ def test_settings_routes_use_settings_navigation():
         assert "General" in response.text
         assert "Providers" in response.text
         assert "Research fields" in response.text
-        assert "Result storage" in response.text
+        assert ">Data</span>" in response.text
 
 
 def test_analyze_and_settings_prioritize_simple_defaults():
     analyze = client.get("/analyze")
-    assert "Analyze companies" in analyze.text
-    assert "Run configuration" in analyze.text
-    assert "Analysis defaults" in analyze.text
+    assert "Run configuration" not in analyze.text
+    assert "analysis-mode-single" in analyze.text
 
     general = client.get("/settings")
-    assert "Analysis defaults" in general.text
     assert "Network limits" in general.text
     providers = client.get("/settings/providers")
     assert "No AI" not in providers.text
@@ -69,16 +77,66 @@ def test_analyze_and_settings_prioritize_simple_defaults():
 
 def test_analyze_mode_switch_has_isolated_accessible_panels():
     response = client.get("/analyze")
+    styles = client.get("/static/css/app.css")
 
     assert response.status_code == 200
-    assert 'data-analysis-tabs' in response.text
-    assert 'id="tab-single" type="button" role="tab"' in response.text
-    assert 'aria-controls="panel-multiple"' in response.text
-    assert 'id="panel-single" role="tabpanel"' in response.text
-    assert 'id="panel-multiple" role="tabpanel"' in response.text
-    assert 'data-analysis-panel="multiple" hidden' in response.text
+    assert 'type="radio" name="analysis-mode" id="analysis-mode-single" checked' in response.text
+    assert 'id="analysis-mode-list"' in response.text
+    assert 'id="analysis-mode-file"' in response.text
+    assert 'for="analysis-mode-single"' in response.text
+    assert 'for="analysis-mode-list"' in response.text
+    assert 'for="analysis-mode-file"' in response.text
     assert 'action="/analyze/multiple"' in response.text
     assert 'action="/analyze/file"' in response.text
+    assert "#analysis-mode-single:checked ~ .analysis-panel--single" in styles.text
+    assert "#analysis-mode-list:checked ~ .analysis-panel--list" in styles.text
+    assert "#analysis-mode-file:checked ~ .analysis-panel--file" in styles.text
+    assert "analysis-panel-in 160ms" in styles.text
+
+
+def test_brand_uses_configured_primary_color():
+    tokens = client.get("/static/css/tokens.css")
+    logo = client.get("/static/logo.svg")
+
+    assert "--color-primary: #4a38f5" in tokens.text
+    assert '#4a38f5' in logo.text
+    assert '"SF Pro Display", "SF Pro Text"' in tokens.text
+
+
+def test_navigation_and_controls_use_compact_primary_styles():
+    app_styles = client.get("/static/css/app.css").text
+    component_styles = client.get("/static/css/components.css").text
+
+    assert ".quick-action { gap: 6px; padding: 0 10px; color: var(--color-surface); background: var(--color-primary)" in app_styles
+    assert ".nav-icon--green" not in app_styles
+    assert ".button { min-height: 32px" in component_styles
+    assert "gap: 6px; padding: 0 10px" in component_styles
+    assert ".icon-button { width: 32px; height: 32px; flex: 0 0 32px" in component_styles
+
+
+def test_motion_system_has_feedback_and_reduced_motion_support():
+    tokens = client.get("/static/css/tokens.css").text
+    reset = client.get("/static/css/reset.css").text
+    components = client.get("/static/css/components.css").text
+    app_styles = client.get("/static/css/app.css").text
+    scripts = client.get("/static/js/app.js").text
+
+    assert "--motion-fast: 160ms" in tokens
+    assert "prefers-reduced-motion: reduce" in reset
+    assert "@keyframes control-spin" in components
+    assert "@keyframes modal-in" in components
+    assert "@keyframes message-in" in app_styles
+    assert 'document.querySelectorAll("[data-chat-form]")' in scripts
+    assert "reducedMotion.matches" in scripts
+
+
+def test_dashboard_does_not_render_nonfunctional_table_controls():
+    prospects = client.get("/prospects")
+
+    assert "Columns" not in prospects.text
+    assert "Select all prospects" not in prospects.text
+    assert "More prospect actions" not in prospects.text
+    assert "Page 1" not in prospects.text
 
 
 def test_simple_settings_forms_save_and_return_to_the_same_area():
@@ -253,3 +311,125 @@ def test_chat_uses_saved_prospect_and_selected_ai_provider(monkeypatch):
 
     assert response.status_code == 200
     assert "subscription complexity" in response.text
+    assert "What is the strongest signal?" in response.text
+    assert len(web_app.chat_store.list("example.com")) == 2
+
+
+def test_chat_renders_disabled_and_empty_states(monkeypatch):
+    disabled = client.get("/chat")
+    assert "Connect an AI provider to use Chat" in disabled.text
+
+    defaults = AppSettings()
+    enabled = replace(
+        defaults,
+        providers=replace(
+            defaults.providers,
+            llm=replace(defaults.providers.llm, enabled=True, name="ollama"),
+        ),
+    )
+    monkeypatch.setattr(web_app, "_settings", lambda: enabled)
+
+    empty = client.get("/chat")
+    assert "Analyze a company to start a conversation" in empty.text
+    assert 'href="/analyze">New analysis</a>' in empty.text
+
+
+def test_chat_includes_only_the_last_eight_messages_as_context(monkeypatch):
+    monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
+    client.post("/analyze", data={"domain": "example.com"})
+    for index in range(10):
+        role = "user" if index % 2 == 0 else "assistant"
+        web_app.chat_store.append("example.com", role, f"history-{index}")
+
+    defaults = AppSettings()
+    enabled = replace(
+        defaults,
+        providers=replace(
+            defaults.providers,
+            llm=replace(defaults.providers.llm, enabled=True, name="ollama"),
+        ),
+    )
+    prompts = []
+
+    class CapturingProvider:
+        def complete_text(self, prompt):
+            prompts.append(prompt)
+            return "Current answer"
+
+    monkeypatch.setattr(web_app, "_settings", lambda: enabled)
+    monkeypatch.setattr(web_app, "build_llm_provider", lambda *args: CapturingProvider())
+
+    response = client.post(
+        "/chat",
+        data={"prospect": "example.com", "message": "current-question"},
+    )
+
+    assert response.status_code == 200
+    assert "history-0" not in prompts[0]
+    assert "history-1" not in prompts[0]
+    for index in range(2, 10):
+        assert f"history-{index}" in prompts[0]
+    assert prompts[0].count("current-question") == 1
+
+
+def test_chat_keeps_conversations_independent_and_can_clear(monkeypatch):
+    monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
+    client.post("/analyze", data={"domain": "first.example"})
+    client.post("/analyze", data={"domain": "second.example"})
+    defaults = AppSettings()
+    enabled = replace(
+        defaults,
+        providers=replace(
+            defaults.providers,
+            llm=replace(defaults.providers.llm, enabled=True, name="ollama"),
+        ),
+    )
+    monkeypatch.setattr(web_app, "_settings", lambda: enabled)
+    web_app.chat_store.append("first.example", "user", "First private thread")
+    web_app.chat_store.append("second.example", "user", "Second private thread")
+
+    first = client.get("/chat?prospect=first.example")
+    assert "First private thread" in first.text
+    assert "Second private thread" not in first.text
+
+    cleared = client.post("/chat/first.example/clear", follow_redirects=False)
+    assert cleared.status_code == 303
+    assert cleared.headers["location"] == "/chat?prospect=first.example"
+    assert web_app.chat_store.list("first.example") == []
+    assert len(web_app.chat_store.list("second.example")) == 1
+
+
+def test_chat_provider_error_preserves_existing_messages(monkeypatch):
+    monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
+    client.post("/analyze", data={"domain": "example.com"})
+    web_app.chat_store.append("example.com", "assistant", "Earlier answer")
+
+    defaults = AppSettings()
+    enabled = replace(
+        defaults,
+        providers=replace(
+            defaults.providers,
+            llm=replace(defaults.providers.llm, enabled=True, name="ollama"),
+        ),
+    )
+
+    class BrokenProvider:
+        def complete_text(self, prompt):
+            raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr(web_app, "_settings", lambda: enabled)
+    monkeypatch.setattr(web_app, "build_llm_provider", lambda *args: BrokenProvider())
+
+    response = client.post(
+        "/chat",
+        data={"prospect": "example.com", "message": "Keep this question"},
+    )
+
+    assert response.status_code == 200
+    assert "Earlier answer" in response.text
+    assert "Keep this question" in response.text
+    assert "could not answer" in response.text
+    assert [item.role for item in web_app.chat_store.list("example.com")] == [
+        "assistant",
+        "user",
+    ]

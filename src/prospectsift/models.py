@@ -16,6 +16,7 @@ class PageContent:
     html: str
     title: str = ""
     description: str = ""
+    site_name: str = ""
     text: str = ""
     source: str = ""
     timestamp: str = ""
@@ -196,6 +197,7 @@ def _page_from_dict(data: dict[str, Any]) -> PageContent:
         html=_text(data.get("html")),
         title=_text(data.get("title")),
         description=_text(data.get("description")),
+        site_name=_text(data.get("site_name")),
         text=_text(data.get("text")),
         source=_text(data.get("source")),
         timestamp=_text(data.get("timestamp")),
