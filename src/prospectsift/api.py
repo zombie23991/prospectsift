@@ -8,9 +8,17 @@ from prospectsift.exceptions import ExtractionError
 from prospectsift.exporters.csv import export_results_csv
 from prospectsift.extraction.pipeline import extract_with_fallback
 from prospectsift.messaging.generator import generate_messaging
-from prospectsift.models import ExtractedSite, PageContent, ResearchResult
-from prospectsift.providers.base import BaseExtractionProvider, BaseLLMProvider
-from prospectsift.providers.factory import build_extraction_providers, build_llm_provider
+from prospectsift.models import DiscoveredCompany, ExtractedSite, PageContent, ResearchResult
+from prospectsift.providers.base import (
+    BaseDiscoveryProvider,
+    BaseExtractionProvider,
+    BaseLLMProvider,
+)
+from prospectsift.providers.factory import (
+    build_discovery_provider,
+    build_extraction_providers,
+    build_llm_provider,
+)
 from prospectsift.scoring.engine import score_signals
 from prospectsift.signals.detectors import detect_signals
 from prospectsift.storage.base import StorageBackend
@@ -34,6 +42,19 @@ def analyze_domain(
     if storage is not None:
         storage.save(result)
     return result
+
+
+def discover_companies(
+    query: str,
+    limit: int = 10,
+    provider: BaseDiscoveryProvider | None = None,
+) -> list[DiscoveredCompany]:
+    clean_query = " ".join(query.split())
+    if not clean_query:
+        raise ValueError("discovery query cannot be empty")
+    if len(clean_query) > 500:
+        raise ValueError("discovery query must be 500 characters or fewer")
+    return (provider or build_discovery_provider()).discover(clean_query, max(1, min(limit, 25)))
 
 
 def analyze_domains(

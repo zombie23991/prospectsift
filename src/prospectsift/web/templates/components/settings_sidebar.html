@@ -1,0 +1,15 @@
+{% from "components/macros.html" import icon %}
+<div class="sidebar__brand settings-brand">
+  <a href="/prospects" class="settings-close">{{ icon('x', 16) }}<strong>Settings</strong></a>
+  <button class="icon-button sidebar__close" type="button" data-drawer-close aria-label="Close navigation">{{ icon('x', 18) }}</button>
+</div>
+<nav class="simple-settings-nav" aria-label="Settings navigation">
+  <a class="nav-item {% if section == 'general' %}is-active{% endif %}" href="/settings/general">{{ icon('sliders-horizontal') }}<span>General</span></a>
+  <a class="nav-item {% if section == 'research' %}is-active{% endif %}" href="/settings/research">{{ icon('list-filter') }}<span>Research fields</span></a>
+  <a class="nav-item {% if section == 'providers' %}is-active{% endif %}" href="/settings/providers">{{ icon('plug') }}<span>Providers</span></a>
+  <a class="nav-item {% if section == 'data' %}is-active{% endif %}" href="/settings/data">{{ icon('database') }}<span>Data</span></a>
+</nav>
+<nav class="sidebar__footer" aria-label="Settings help">
+  <a class="nav-item" href="/api/docs">{{ icon('braces') }}<span>API</span></a>
+  <a class="nav-item" href="https://github.com/zombie23991/prospectsift" rel="noreferrer">{{ icon('github') }}<span>GitHub</span></a>
+</nav>

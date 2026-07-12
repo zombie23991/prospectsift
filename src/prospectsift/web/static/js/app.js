@@ -34,7 +34,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const closeButtons = document.querySelectorAll("[data-drawer-close]");
   const backdrop = document.querySelector(".drawer-backdrop");
   let previousFocus = null;
-
   const closeDrawer = () => {
     if (!sidebar) return;
     sidebar.classList.remove("is-open");
@@ -51,8 +50,53 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   closeButtons.forEach((button) => button.addEventListener("click", closeDrawer));
 
+  const actionDrawer = document.querySelector(".action-drawer");
+  const actionBackdrop = document.querySelector(".action-drawer-backdrop");
+  const actionOpen = document.querySelector("[data-action-drawer-open]");
+  const actionClose = document.querySelectorAll("[data-action-drawer-close]");
+  let actionPreviousFocus = null;
+  const closeActionDrawer = () => {
+    if (!actionDrawer) return;
+    actionDrawer.classList.remove("is-open");
+    actionDrawer.setAttribute("aria-hidden", "true");
+    actionDrawer.inert = true;
+    actionBackdrop?.setAttribute("hidden", "");
+    actionOpen?.setAttribute("aria-expanded", "false");
+    document.documentElement.classList.remove("has-overlay");
+    actionPreviousFocus?.focus();
+  };
+  actionOpen?.addEventListener("click", () => {
+    actionPreviousFocus = document.activeElement;
+    actionDrawer?.classList.add("is-open");
+    actionDrawer?.setAttribute("aria-hidden", "false");
+    if (actionDrawer) actionDrawer.inert = false;
+    actionBackdrop?.removeAttribute("hidden");
+    actionOpen.setAttribute("aria-expanded", "true");
+    document.documentElement.classList.add("has-overlay");
+    actionDrawer?.querySelector("input, a, button")?.focus();
+  });
+  actionClose.forEach((button) => button.addEventListener("click", closeActionDrawer));
+
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && sidebar?.classList.contains("is-open")) closeDrawer();
+    if (event.key === "Escape") {
+      if (actionDrawer?.classList.contains("is-open")) closeActionDrawer();
+      else if (sidebar?.classList.contains("is-open")) closeDrawer();
+      return;
+    }
+    if (event.key !== "Tab" || !actionDrawer?.classList.contains("is-open")) return;
+    const focusable = [...actionDrawer.querySelectorAll("a, button, input, select")].filter(
+      (element) => !element.hidden && !element.disabled,
+    );
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   });
 
   document.querySelectorAll("[data-toast-close]").forEach((button) => {
@@ -68,13 +112,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.querySelectorAll("[data-analysis-form]").forEach((form) => {
     form.addEventListener("submit", () => {
-      const button = form.querySelector('button[type="submit"]');
-      if (!button) return;
-      setButtonLoading(button, "Starting...");
+      setButtonLoading(form.querySelector('button[type="submit"]'), "Starting...");
       form.setAttribute("aria-busy", "true");
     });
   });
-
   document.querySelectorAll("[data-chat-form]").forEach((form) => {
     form.addEventListener("submit", () => {
       setButtonLoading(form.querySelector('button[type="submit"]'), "");
@@ -91,10 +132,17 @@ document.addEventListener("DOMContentLoaded", () => {
       input.focus();
     });
   });
+  document.querySelectorAll("[data-discovery-prompt]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = document.querySelector("#discovery-query");
+      if (!input) return;
+      input.value = button.getAttribute("data-discovery-prompt") || "";
+      input.focus();
+    });
+  });
 
   const chatThread = document.querySelector(".chat-thread");
   if (chatThread) chatThread.scrollTop = chatThread.scrollHeight;
-
   const chatInput = document.querySelector("#chat-input");
   chatInput?.addEventListener("input", () => {
     chatInput.style.height = "auto";
@@ -105,6 +153,113 @@ document.addEventListener("DOMContentLoaded", () => {
     event.preventDefault();
     if (chatInput.value.trim()) chatInput.form?.requestSubmit();
   });
+
+  const leadPickerSearch = document.querySelector("[data-lead-picker-search]");
+  leadPickerSearch?.addEventListener("input", () => {
+    const query = leadPickerSearch.value.trim().toLowerCase();
+    document.querySelectorAll("[data-lead-picker-item]").forEach((item) => {
+      item.hidden = !item.getAttribute("data-lead-picker-item").toLowerCase().includes(query);
+    });
+  });
+
+  const commandFilter = document.querySelector("[data-command-filter]");
+  commandFilter?.addEventListener("input", () => {
+    const query = commandFilter.value.trim().toLowerCase();
+    document.querySelectorAll("[data-command-item]").forEach((item) => {
+      item.hidden = !item.textContent.toLowerCase().includes(query);
+    });
+  });
+  document.querySelector("[data-focus-prospect-search]")?.addEventListener("click", () => {
+    closeActionDrawer();
+    document.querySelector("#prospect-search")?.focus();
+  });
+
+  const selectedProspects = () => [...document.querySelectorAll("[data-select-prospect]:checked")];
+  const selectionToolbar = document.querySelector("[data-selection-toolbar]");
+  const selectionCount = document.querySelector("[data-selection-count]");
+  const selectAll = document.querySelector("[data-select-all]");
+  const prospectChecks = [...document.querySelectorAll("[data-select-prospect]")];
+  const updateSelection = () => {
+    const selected = selectedProspects();
+    if (selectionToolbar) selectionToolbar.hidden = selected.length === 0;
+    if (selectionCount) selectionCount.textContent = String(selected.length);
+    prospectChecks.forEach((checkbox) => {
+      checkbox.closest("[data-prospect-row]")?.classList.toggle("is-selected", checkbox.checked);
+    });
+    if (selectAll) {
+      selectAll.checked = prospectChecks.length > 0 && selected.length === prospectChecks.length;
+      selectAll.indeterminate = selected.length > 0 && selected.length < prospectChecks.length;
+    }
+  };
+  selectAll?.addEventListener("change", () => {
+    prospectChecks.forEach((checkbox) => {
+      checkbox.checked = selectAll.checked;
+    });
+    updateSelection();
+  });
+  prospectChecks.forEach((checkbox) => checkbox.addEventListener("change", updateSelection));
+  document.querySelector("[data-export-selected]")?.addEventListener("click", () => {
+    const params = new URLSearchParams();
+    selectedProspects().forEach((checkbox) => params.append("domains", checkbox.value));
+    window.location.assign(`/prospects/export.csv?${params}`);
+  });
+
+  const deleteDialog = document.querySelector("[data-delete-dialog]");
+  document.querySelector("[data-delete-selected]")?.addEventListener("click", () => {
+    const selected = selectedProspects();
+    const inputs = document.querySelector("[data-delete-inputs]");
+    if (!selected.length || !inputs || !deleteDialog) return;
+    inputs.replaceChildren(
+      ...selected.map((checkbox) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "domains";
+        input.value = checkbox.value;
+        return input;
+      }),
+    );
+    const count = deleteDialog.querySelector("[data-delete-count]");
+    if (count) count.textContent = String(selected.length);
+    deleteDialog.showModal();
+  });
+  document.querySelectorAll("[data-delete-cancel]").forEach((button) => {
+    button.addEventListener("click", () => deleteDialog?.close());
+  });
+
+  const runDetail = document.querySelector("[data-run-detail]");
+  if (runDetail) {
+    const runId = runDetail.getAttribute("data-run-id");
+    const initialResultCount = document.querySelectorAll("[data-run-results] .settings-row").length;
+    const pollRun = async () => {
+      try {
+        const response = await fetch(`/api/runs/${runId}`);
+        if (!response.ok) return;
+        const run = await response.json();
+        const progress = document.querySelector("[data-run-progress]");
+        if (progress) progress.value = run.progress;
+        const progressLabel = document.querySelector("[data-run-progress-label]");
+        if (progressLabel) progressLabel.textContent = `${run.progress}%`;
+        const status = document.querySelector("[data-run-property-status]");
+        if (status) status.textContent = run.status;
+        const completed = document.querySelector("[data-run-completed]");
+        if (completed) completed.textContent = String(run.completed);
+        const failed = document.querySelector("[data-run-failed]");
+        if (failed) failed.textContent = String(run.failed);
+        const summary = document.querySelector("[data-run-summary]");
+        if (summary && run.status === "Discovering") summary.textContent = "Searching for company domains";
+        if (summary && run.total > 0) summary.textContent = `${run.total} domains`;
+        const terminal = ["Completed", "Partial", "Failed"].includes(run.status);
+        if (run.result_domains.length !== initialResultCount || terminal) {
+          window.location.reload();
+          return;
+        }
+        window.setTimeout(pollRun, 1000);
+      } catch (error) {
+        window.setTimeout(pollRun, 2000);
+      }
+    };
+    if (!runDetail.querySelector(".run-progress")?.hidden) window.setTimeout(pollRun, 500);
+  }
 
   document.querySelectorAll("[data-domain-file]").forEach((input) => {
     input.addEventListener("change", () => {

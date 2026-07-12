@@ -1,0 +1,39 @@
+{% extends "layouts/app.html" %}{% from "components/macros.html" import icon %}
+{% block topbar_title %}<span class="title-icon">{{ icon('scan-search') }}</span>Analyze{% endblock %}
+{% block content %}
+<section class="analyze-workspace">
+  {% if request.query_params.get('error') %}<div class="inline-message inline-message--danger analyze-error" role="alert">{{ icon('circle-alert') }}<div><strong>Analysis could not start</strong><p>{% if request.query_params.get('error') == 'discovery-configuration' %}Connect SerpAPI to discover companies from a search.{% elif request.query_params.get('error') == 'configuration' %}Enable an extraction provider in Settings.{% else %}Check the submitted input and try again.{% endif %}</p></div></div>{% endif %}
+  <fieldset class="analysis-tool analysis-tool--discovery">
+    <legend class="sr-only">Analysis source</legend>
+    <input class="analysis-mode-input sr-only" type="radio" name="analysis-mode" id="analysis-mode-discover" {% if selected_mode == 'discover' %}checked{% endif %}>
+    <input class="analysis-mode-input sr-only" type="radio" name="analysis-mode" id="analysis-mode-domains" {% if selected_mode in ['domains', 'domain'] %}checked{% endif %}>
+    <input class="analysis-mode-input sr-only" type="radio" name="analysis-mode" id="analysis-mode-file" {% if selected_mode == 'file' %}checked{% endif %}>
+    <div class="analysis-mode-bar">
+      <label class="mode-button mode-button--discover" for="analysis-mode-discover">{{ icon('search') }}<span>Discover</span></label>
+      <label class="mode-button mode-button--domains" for="analysis-mode-domains">{{ icon('list') }}<span>Domains</span></label>
+      <label class="mode-button mode-button--file" for="analysis-mode-file">{{ icon('file-up') }}<span>File</span></label>
+    </div>
+    <div class="analysis-panel analysis-panel--discover">
+      <form class="discovery-form" method="post" action="/analyze/discover" data-analysis-form>
+        <div class="discovery-heading"><h1>What companies are you looking for?</h1><p>Describe the market, customer, location, or business model.</p></div>
+        <label class="discovery-search"><span class="sr-only">Company search</span>{{ icon('search', 18) }}<input id="discovery-query" name="query" type="text" maxlength="500" value="{{ discovery_query }}" placeholder="B2B booking software for clinics in Spain" required autocomplete="off"><button class="button button--primary" type="submit" {% if not discovery_enabled %}disabled{% endif %}>Discover {{ icon('arrow-right') }}</button></label>
+        <div class="discovery-options"><label>Results<select name="limit"><option>5</option><option selected>10</option><option>25</option></select></label></div>
+        {% if not discovery_enabled %}<div class="inline-message inline-message--info discovery-setup">{{ icon('plug', 16) }}<div><strong>Connect SerpAPI for web discovery</strong><p>Direct domains and file analysis remain available.</p></div><a class="button button--secondary" href="/settings/providers/serpapi">Connect</a></div>{% endif %}
+        <div class="discovery-examples"><span>Try</span><button type="button" data-discovery-prompt="SaaS for restaurant operations in Europe">Restaurant operations</button><button type="button" data-discovery-prompt="B2B fintech companies serving small businesses in LATAM">B2B fintech</button><button type="button" data-discovery-prompt="Customer support platforms for ecommerce brands">Ecommerce support</button></div>
+      </form>
+    </div>
+    <div class="analysis-panel analysis-panel--domains">
+      <form class="analysis-entry-form" method="post" action="/analyze/multiple" data-analysis-form>
+        <div class="analysis-label-row"><label for="domains">Domains</label><span>One per line · up to 100</span></div>
+        <textarea id="domains" name="domains" rows="10" placeholder="example.com&#10;example.org" required spellcheck="false"></textarea>
+        <div class="analysis-form-footer"><button class="button button--primary" type="submit">Analyze domains {{ icon('arrow-right') }}</button></div>
+      </form>
+    </div>
+    <div class="analysis-panel analysis-panel--file">
+      <form class="analysis-entry-form" method="post" action="/analyze/file" enctype="multipart/form-data" data-analysis-form>
+        <label class="file-drop" for="domain-file"><span class="file-drop__icon">{{ icon('upload-cloud', 20) }}</span><strong data-file-name>Choose TXT or CSV</strong><span>1 MB maximum</span><input class="sr-only" id="domain-file" name="domain_file" type="file" accept=".txt,.csv,text/plain,text/csv" required data-domain-file></label>
+        <div class="analysis-form-footer"><button class="button button--primary" type="submit">Analyze file {{ icon('arrow-right') }}</button></div>
+      </form>
+    </div>
+  </fieldset>
+</section>{% endblock %}

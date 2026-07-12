@@ -8,6 +8,7 @@ FastAPI demo application.
 
 ## Features
 
+- Discover companies from a natural-language search with your own SerpAPI key.
 - Analyze one domain or a list of domains.
 - Extract current web pages, Firecrawl pages, or Common Crawl records through providers.
 - Detect generic company scale, operating complexity, contact and growth signals.
@@ -126,6 +127,25 @@ The web application provides the same controls under **Settings > Research
 fields**. Field values are persisted with each result and included in CSV
 exports.
 
+## Company Discovery
+
+Discovery is provider-based and optional. Connect SerpAPI under **Settings >
+Providers**, then describe the companies you need in **Analyze > Discover**.
+ProspectSift resolves official domains and starts the normal extraction and
+scoring pipeline for each result.
+
+The same capability is available through the Python API:
+
+```python
+from prospectsift import discover_companies
+from prospectsift.providers.discovery import SerpAPIDiscoveryProvider
+
+provider = SerpAPIDiscoveryProvider("your-serpapi-key")
+companies = discover_companies("B2B booking software in Spain", provider=provider)
+```
+
+Direct domain and file analysis remain available without a discovery provider.
+
 ## Storage
 
 The core runs in memory by default. Persistent storage is opt-in:
@@ -150,8 +170,9 @@ uvicorn prospectsift.web.app:app --reload
 ```
 
 The first-run onboarding works without an account or paid provider. The
-application includes Prospects, Analyze, Runs, Chat, Settings, provider health
-checks, responsive navigation, and typed local persistence.
+application includes Prospects, natural-language discovery, background analysis
+runs, per-prospect Chat, Settings, provider health checks, responsive navigation,
+and typed local persistence.
 
 Open `http://127.0.0.1:8765` after starting the server.
 

@@ -1,0 +1,37 @@
+{% from "components/macros.html" import icon %}
+<!doctype html>
+<html lang="{{ settings.ui.language }}" data-theme="{{ settings.ui.theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>{{ title }} · ProspectSift</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/reset.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/components.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="app-shell {% if settings_mode %}app-shell--settings{% endif %}">
+    <div class="drawer-backdrop" data-drawer-close hidden></div>
+    <aside class="sidebar {% if settings_mode %}sidebar--settings{% endif %}" id="app-sidebar" aria-label="{% if settings_mode %}Settings{% else %}Main{% endif %} navigation">
+      {% if settings_mode %}{% include "components/settings_sidebar.html" %}{% else %}{% include "components/main_sidebar.html" %}{% endif %}
+    </aside>
+    <div class="app-frame">
+      <header class="topbar">
+        <button class="icon-button menu-button" type="button" data-drawer-open aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation">{{ icon('menu', 19) }}</button>
+        <div class="topbar__title">{% block topbar_title %}{{ title }}{% endblock %}</div>
+        <div class="topbar__actions">{% block topbar_actions %}{% endblock %}</div>
+      </header>
+      <main id="main-content" class="main-content" tabindex="-1">{% block content %}{% endblock %}</main>
+    </div>
+  </div>
+  <div class="toast-region" aria-live="polite" aria-atomic="true">
+    {% if request.query_params.get('toast') %}<div class="toast" role="status">{{ icon('check-circle-2') }}<span>{{ request.query_params.get('toast') }}</span><button class="icon-button" data-toast-close aria-label="Dismiss notification">{{ icon('x', 15) }}</button></div>{% endif %}
+  </div>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <script src="{{ url_for('static', path='js/app.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

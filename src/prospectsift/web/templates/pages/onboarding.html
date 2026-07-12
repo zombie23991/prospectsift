@@ -1,0 +1,15 @@
+{% extends "layouts/app.html" %}
+{% from "components/macros.html" import icon %}
+{% block content %}
+<section class="onboarding-page">
+  <nav class="stepper" aria-label="Setup progress">{% for label in ['Welcome','Extraction','AI','Storage','Ready'] %}<a href="/onboarding?step={{ loop.index }}" class="{% if loop.index <= step %}is-complete{% endif %} {% if loop.index == step %}is-current{% endif %}" {% if loop.index == step %}aria-current="step"{% endif %}><span>{{ loop.index }}</span><small>{{ label }}</small></a>{% endfor %}</nav>
+  <div class="onboarding-content">
+    {% if step == 1 %}<span class="onboarding-icon">{{ icon('scan-search', 24) }}</span><h1>ProspectSift</h1><p>Research and score companies from their domains.</p>
+    {% elif step == 2 %}<h1>Extraction</h1><dl class="ready-summary"><div><dt>Requests</dt><dd>{{ 'On' if settings.providers.extraction.requests_enabled else 'Off' }}</dd></div><div><dt>Common Crawl</dt><dd>{{ 'On' if settings.providers.extraction.commoncrawl_enabled else 'Off' }}</dd></div><div><dt>Firecrawl</dt><dd>{{ 'On' if settings.providers.extraction.firecrawl_enabled else 'Off' }}</dd></div></dl><a class="button button--secondary" href="/settings/providers">Change providers</a>
+    {% elif step == 3 %}<h1>AI</h1><dl class="ready-summary"><div><dt>Status</dt><dd>{{ 'On' if settings.providers.llm.enabled else 'Off' }}</dd></div>{% if settings.providers.llm.enabled %}<div><dt>Provider</dt><dd>{{ settings.providers.llm.name|replace('_', ' ')|title }}</dd></div>{% endif %}<div><dt>Research fields</dt><dd>{{ settings.research.fields|length }}</dd></div></dl><a class="button button--secondary" href="/settings/providers#llm">Configure AI</a>
+    {% elif step == 4 %}<h1>Storage</h1><dl class="ready-summary"><div><dt>Results</dt><dd>{{ 'Session only' if settings.storage.provider == 'memory' else 'Local database' }}</dd></div></dl><a class="button button--secondary" href="/settings/data">Change storage</a>
+    {% else %}<span class="onboarding-icon onboarding-icon--success">{{ icon('check', 24) }}</span><h1>Ready</h1><dl class="ready-summary"><div><dt>Extraction</dt><dd>{% if settings.providers.extraction.requests_enabled %}Requests{% elif settings.providers.extraction.commoncrawl_enabled %}Common Crawl{% else %}Custom{% endif %}</dd></div><div><dt>AI</dt><dd>{{ 'On' if settings.providers.llm.enabled else 'Off' }}</dd></div><div><dt>Storage</dt><dd>{{ 'Session' if settings.storage.provider == 'memory' else 'SQLite' }}</dd></div></dl>{% endif %}
+    <footer class="onboarding-actions">{% if step > 1 %}<a class="button button--secondary" href="/onboarding?step={{ step - 1 }}">Back</a>{% endif %}{% if step < 5 %}<a class="button button--primary" href="/onboarding?step={{ step + 1 }}">Continue {{ icon('arrow-right') }}</a>{% else %}<form method="post" action="/onboarding/complete"><button class="button button--primary" type="submit">Analyze {{ icon('arrow-right') }}</button></form>{% endif %}</footer>
+  </div>
+</section>
+{% endblock %}

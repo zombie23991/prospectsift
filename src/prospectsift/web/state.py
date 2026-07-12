@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from threading import RLock
@@ -14,6 +15,13 @@ class ChatMessage:
     role: str
     content: str
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+
+@dataclass(frozen=True)
+class ChatThreadSummary:
+    domain: str
+    last_message: str
+    updated_at: str
 
 
 class ChatStore:
@@ -44,6 +52,19 @@ class ChatStore:
         with self._lock:
             self._messages.clear()
 
+    def threads(self) -> builtins.list[ChatThreadSummary]:
+        with self._lock:
+            summaries = [
+                ChatThreadSummary(
+                    domain=domain,
+                    last_message=messages[-1].content,
+                    updated_at=messages[-1].created_at,
+                )
+                for domain, messages in self._messages.items()
+                if messages
+            ]
+        return sorted(summaries, key=lambda item: item.updated_at, reverse=True)
+
 
 @dataclass
 class AnalysisRun:
@@ -51,6 +72,8 @@ class AnalysisRun:
     domains: tuple[str, ...]
     providers: tuple[str, ...]
     started_at: str
+    source: str = "domains"
+    query: str = ""
     status: str = "Running"
     completed: int = 0
     failed: int = 0
@@ -79,12 +102,23 @@ class RunStore:
         self._runs: list[AnalysisRun] = []
         self._lock = RLock()
 
-    def begin(self, domains: list[str], providers: tuple[str, ...]) -> AnalysisRun:
+    def begin(
+        self,
+        domains: list[str],
+        providers: tuple[str, ...],
+        *,
+        source: str = "domains",
+        query: str = "",
+        status: str = "Running",
+    ) -> AnalysisRun:
         run = AnalysisRun(
             id=f"run-{uuid4().hex[:10]}",
             domains=tuple(domains),
             providers=providers,
             started_at=datetime.now(UTC).isoformat(),
+            source=source,
+            query=query,
+            status=status,
         )
         with self._lock:
             self._runs.insert(0, run)
@@ -99,6 +133,17 @@ class RunStore:
         with self._lock:
             run.failed += 1
             run.errors.append(f"{domain}: {message}")
+
+    def set_domains(self, run: AnalysisRun, domains: list[str]) -> None:
+        with self._lock:
+            run.domains = tuple(domains)
+            run.status = "Running"
+
+    def fail(self, run: AnalysisRun, message: str) -> None:
+        with self._lock:
+            run.errors.append(message)
+            run.status = "Failed"
+            run.duration_seconds = monotonic() - run._started_monotonic
 
     def finish(self, run: AnalysisRun) -> None:
         with self._lock:
@@ -117,6 +162,26 @@ class RunStore:
     def get(self, run_id: str) -> AnalysisRun | None:
         with self._lock:
             return next((run for run in self._runs if run.id == run_id), None)
+
+    def payload(self, run_id: str) -> dict[str, object] | None:
+        with self._lock:
+            run = next((item for item in self._runs if item.id == run_id), None)
+            if run is None:
+                return None
+            return {
+                "id": run.id,
+                "status": run.status,
+                "source": run.source,
+                "query": run.query,
+                "domains": list(run.domains),
+                "total": len(run.domains),
+                "completed": run.completed,
+                "failed": run.failed,
+                "progress": run.progress,
+                "result_domains": list(run.result_domains),
+                "errors": list(run.errors),
+                "duration": run.duration_label,
+            }
 
     def clear(self) -> None:
         with self._lock:

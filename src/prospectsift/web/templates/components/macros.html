@@ -1,0 +1,52 @@
+{% macro icon(name, size=16) -%}
+<i data-lucide="{{ name }}" aria-hidden="true" style="width:{{ size }}px;height:{{ size }}px"></i>
+{%- endmacro %}
+
+{% macro status_badge(label, kind='neutral') -%}
+<span class="status-badge status-badge--{{ kind }}"><span class="status-dot"></span>{{ label }}</span>
+{%- endmacro %}
+
+{% macro score_badge(score, category) -%}
+{% set kind = 'success' if category == 'Top prospect' else 'info' if category == 'Strong prospect' else 'warning' if category == 'Manual review' else 'danger' %}
+<span class="score-badge score-badge--{{ kind }}" aria-label="Score {{ score }}, {{ category }}">{{ score }}</span>
+{%- endmacro %}
+
+{% macro empty_state(icon_name, title, copy, action_label='', action_url='') -%}
+<section class="empty-state">
+  <span class="empty-state__icon">{{ icon(icon_name, 20) }}</span>
+  <h2>{{ title }}</h2>
+  <p>{{ copy }}</p>
+  {% if action_label %}<a class="button button--primary" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+</section>
+{%- endmacro %}
+
+{% macro toggle(name, checked=false, label='') -%}
+<label class="toggle-control">
+  <input type="checkbox" name="{{ name }}" {% if checked %}checked{% endif %}>
+  <span class="toggle-control__track" aria-hidden="true"><span></span></span>
+  <span>{{ label }}</span>
+</label>
+{%- endmacro %}
+
+{% macro provider_row(item, priority=1) -%}
+{% set provider = item.definition %}
+<article class="provider-row" data-provider="{{ provider.id }}">
+  <div class="provider-row__identity">
+    <span class="provider-mark">{{ icon('archive' if provider.id == 'commoncrawl' else 'bot' if provider.category == 'llm' else 'plug-zap', 17) }}</span>
+    <div>
+      <h3>{{ provider.label }}</h3>
+      <p>{{ provider.description }}</p>
+    </div>
+  </div>
+  <div class="provider-row__status">
+    {{ status_badge('Active' if item.active else item.status, 'success' if item.active else 'info' if item.status == 'Configured' else 'neutral') }}
+    {% if item.metadata.configured %}<span class="secret-mask">{{ item.metadata.masked }}</span>{% endif %}
+  </div>
+  <div class="provider-row__actions">
+    {% if provider.id in ['firecrawl', 'serpapi', 'ollama', 'ai_api'] %}<a class="button button--secondary" href="/settings/providers/{{ provider.id }}">{{ 'Edit' if item.active else 'Configure' }}</a>{% endif %}
+    {% if provider.id in ['requests', 'commoncrawl'] %}<form method="post" action="/settings/providers/{{ provider.id }}/toggle"><input type="hidden" name="enabled" value="{{ 'false' if item.active else 'true' }}"><button class="button button--secondary" type="submit">{{ 'Disable' if item.active else 'Enable' }}</button></form>{% endif %}
+    {% if provider.id in ['firecrawl', 'serpapi'] and item.active %}<form method="post" action="/settings/providers/{{ provider.id }}/toggle"><input type="hidden" name="enabled" value="false"><button class="button button--secondary" type="submit">Disable</button></form>{% endif %}
+    {% if provider.id in ['firecrawl', 'serpapi', 'ollama', 'ai_api'] and item.status != 'Not configured' and not item.active %}<form method="post" action="/settings/providers/{{ provider.id }}/toggle"><input type="hidden" name="enabled" value="true"><button class="button button--primary" type="submit">Use</button></form>{% endif %}
+  </div>
+</article>
+{%- endmacro %}

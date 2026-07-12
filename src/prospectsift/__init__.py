@@ -1,6 +1,13 @@
 """Public API for ProspectSift."""
 
-from prospectsift.api import analyze_domain, analyze_domains, export_csv, extract_pages, score_pages
+from prospectsift.api import (
+    analyze_domain,
+    analyze_domains,
+    discover_companies,
+    export_csv,
+    extract_pages,
+    score_pages,
+)
 from prospectsift.config import (
     AnalysisConfig,
     AnalysisSettings,
@@ -17,6 +24,7 @@ from prospectsift.config import (
 )
 from prospectsift.models import (
     DetectedSignal,
+    DiscoveredCompany,
     ExtractedSite,
     MessagingResult,
     PageContent,
@@ -32,6 +40,7 @@ __all__ = [
     "AnalysisSettings",
     "AppSettings",
     "DetectedSignal",
+    "DiscoveredCompany",
     "ExtractedSite",
     "ExtractionProviderSettings",
     "LLMProviderSettings",
@@ -51,6 +60,7 @@ __all__ = [
     "UISettings",
     "analyze_domain",
     "analyze_domains",
+    "discover_companies",
     "export_csv",
     "extract_pages",
     "score_pages",

@@ -5,21 +5,28 @@ import io
 import json
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from prospectsift import AnalysisConfig, analyze_domain
+from prospectsift import AnalysisConfig, analyze_domain, discover_companies
 from prospectsift.api import infer_company
 from prospectsift.config import DEFAULT_RESEARCH_FIELDS, AppSettings, SettingsResolver
 from prospectsift.domains.normalize import normalize_domains
-from prospectsift.exceptions import ProviderConfigurationError
-from prospectsift.providers.factory import build_extraction_providers, build_llm_provider
+from prospectsift.exceptions import DiscoveryError, ProviderConfigurationError
+from prospectsift.exporters.csv import serialize_results_csv
+from prospectsift.providers.factory import (
+    build_discovery_provider,
+    build_extraction_providers,
+    build_llm_provider,
+)
 from prospectsift.providers.registry import ProviderRegistry, ProviderStatus
 from prospectsift.secrets import (
     ChainedSecretStore,
@@ -47,6 +54,7 @@ environment_secrets = EnvironmentSecretStore()
 memory_results = MemoryStorage()
 run_store = RunStore()
 chat_store = ChatStore()
+analysis_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="prospectsift-run")
 
 
 def _secret_store() -> SecretStore:
@@ -101,6 +109,19 @@ def _with_display_company(result: Any) -> Any:
 
 def _context(request: Request, *, active: str, title: str, **values: Any) -> dict[str, Any]:
     settings = _settings()
+    threads: list[dict[str, str]] = []
+    if active != "settings":
+        storage = _result_storage(settings)
+        for thread in chat_store.threads():
+            prospect = storage.get(thread.domain)
+            threads.append(
+                {
+                    "domain": thread.domain,
+                    "company": _with_display_company(prospect).company if prospect else thread.domain,
+                    "preview": thread.last_message,
+                    "updated_at": thread.updated_at,
+                }
+            )
     return {
         "request": request,
         "active": active,
@@ -108,6 +129,7 @@ def _context(request: Request, *, active: str, title: str, **values: Any) -> dic
         "settings": settings,
         "settings_mode": active == "settings",
         "version": "0.1.0",
+        "chat_threads": threads,
         **values,
     }
 
@@ -147,13 +169,36 @@ def prospects(
     category: str = "All",
     sort: str = "score_desc",
 ) -> HTMLResponse:
+    results, total = _filtered_prospects(q, category, sort)
+    export_query = urlencode({"q": q, "category": category, "sort": sort})
+    return templates.TemplateResponse(
+        request,
+        "pages/prospects.html",
+        _context(
+            request,
+            active="prospects",
+            title="Prospects",
+            prospects=results,
+            total=total,
+            categories=("All", "Top prospect", "Strong prospect", "Manual review", "Low priority"),
+            query=q,
+            selected_category=category,
+            sort=sort,
+            export_query=export_query,
+        ),
+    )
+
+
+def _filtered_prospects(
+    q: str = "", category: str = "All", sort: str = "score_desc"
+) -> tuple[list[Any], int]:
     storage = _result_storage()
     results = [
         _with_display_company(result)
         for result in storage.list(
-        category=None if category == "All" else category,
-        sort_by_score=sort.startswith("score"),
-        descending=sort != "score_asc",
+            category=None if category == "All" else category,
+            sort_by_score=sort.startswith("score"),
+            descending=sort != "score_asc",
         )
     ]
     if q:
@@ -165,21 +210,36 @@ def prospects(
         ]
     if sort == "company_asc":
         results.sort(key=lambda result: result.company.casefold())
-    return templates.TemplateResponse(
-        request,
-        "pages/prospects.html",
-        _context(
-            request,
-            active="prospects",
-            title="Prospects",
-            prospects=results,
-            total=len(storage.list()),
-            categories=("All", "Top prospect", "Strong prospect", "Manual review", "Low priority"),
-            query=q,
-            selected_category=category,
-            sort=sort,
-        ),
+    return results, len(storage.list())
+
+
+@app.get("/prospects/export.csv")
+def export_prospects(
+    q: str = "",
+    category: str = "All",
+    sort: str = "score_desc",
+    domains: Annotated[list[str] | None, Query()] = None,
+) -> Response:
+    results, _ = _filtered_prospects(q, category, sort)
+    if domains:
+        selected = set(normalize_domains(domains))
+        results = [result for result in results if result.domain in selected]
+    return Response(
+        serialize_results_csv(results),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="prospectsift-prospects.csv"'},
     )
+
+
+@app.post("/prospects/delete")
+def delete_prospects(domains: Annotated[list[str], Form()]) -> RedirectResponse:
+    storage = _result_storage()
+    deleted = 0
+    for domain in normalize_domains(domains):
+        if storage.delete(domain):
+            deleted += 1
+            chat_store.clear(domain)
+    return RedirectResponse(f"/prospects?toast={deleted}+prospects+deleted", status_code=303)
 
 
 @app.get("/prospects/{domain}", response_class=HTMLResponse)
@@ -197,36 +257,81 @@ def prospect_detail(request: Request, domain: str) -> HTMLResponse:
 
 @app.get("/analyze", response_class=HTMLResponse)
 def analyze_page(request: Request) -> HTMLResponse:
+    settings = _settings()
+    discovery_enabled = settings.providers.serpapi_enabled and bool(
+        _secret_store().get("serpapi.api_key")
+    )
     return templates.TemplateResponse(
         request,
         "pages/analyze.html",
-        _context(request, active="analyze", title="Analyze"),
+        _context(
+            request,
+            active="analyze",
+            title="Analyze",
+            discovery_enabled=discovery_enabled,
+            selected_mode=request.query_params.get("mode", "discover"),
+            discovery_query=request.query_params.get("query", ""),
+        ),
     )
 
 
-def _execute_analysis(domains: list[str]) -> AnalysisRun:
+def _execute_run(run: AnalysisRun, settings: AppSettings) -> None:
+    try:
+        config = AnalysisConfig.from_settings(settings)
+        secrets = _secret_store()
+        extraction = build_extraction_providers(config, settings, secrets)
+        llm = build_llm_provider(config, settings, secrets)
+        storage = _result_storage(settings)
+        for domain in run.domains:
+            try:
+                result = analyze_domain(
+                    domain,
+                    config=config,
+                    providers=extraction,
+                    llm_provider=llm,
+                    storage=storage,
+                )
+            except Exception:
+                run_store.record_error(
+                    run,
+                    domain,
+                    "Analysis failed. Check the domain or provider configuration.",
+                )
+            else:
+                run_store.record_result(run, result)
+        run_store.finish(run)
+    except Exception:
+        run_store.fail(run, "Analysis could not start. Check the provider configuration.")
+
+
+def _start_analysis(
+    domains: list[str], *, source: str = "domains", query: str = ""
+) -> AnalysisRun:
     settings = _settings()
     config = AnalysisConfig.from_settings(settings)
-    secrets = _secret_store()
-    extraction = build_extraction_providers(config, settings, secrets)
-    llm = build_llm_provider(config, settings, secrets)
-    storage = _result_storage(settings)
-    run = run_store.begin(domains, config.extraction_providers)
-    for domain in domains:
-        try:
-            result = analyze_domain(
-                domain,
-                config=config,
-                providers=extraction,
-                llm_provider=llm,
-                storage=storage,
-            )
-        except Exception:
-            run_store.record_error(run, domain, "Analysis failed. Check the domain or provider configuration.")
-        else:
-            run_store.record_result(run, result)
-    run_store.finish(run)
+    build_extraction_providers(config, settings, _secret_store())
+    run = run_store.begin(
+        domains,
+        config.extraction_providers,
+        source=source,
+        query=query,
+    )
+    analysis_executor.submit(_execute_run, run, settings)
     return run
+
+
+def _discover_and_execute(run: AnalysisRun, query: str, limit: int, settings: AppSettings) -> None:
+    try:
+        provider = build_discovery_provider(settings, _secret_store())
+        companies = discover_companies(query, limit, provider)
+        domains = normalize_domains([company.domain for company in companies])
+        if not domains:
+            run_store.fail(run, "No company domains were found for this search.")
+            return
+        run_store.set_domains(run, domains)
+        _execute_run(run, settings)
+    except (DiscoveryError, ProviderConfigurationError, ValueError) as exc:
+        run_store.fail(run, str(exc))
 
 
 @app.post("/analyze")
@@ -235,7 +340,7 @@ def analyze_submit(domain: str = Form(...)) -> RedirectResponse:
     if not domains:
         return RedirectResponse("/analyze?error=invalid-domain", status_code=303)
     try:
-        run = _execute_analysis(domains)
+        run = _start_analysis(domains, source="domains")
     except (ValueError, ProviderConfigurationError):
         return RedirectResponse("/analyze?error=configuration", status_code=303)
     return RedirectResponse(f"/runs/{run.id}", status_code=303)
@@ -247,7 +352,7 @@ def analyze_multiple(domains: str = Form(...)) -> RedirectResponse:
     if not normalized:
         return RedirectResponse("/analyze?error=no-domains", status_code=303)
     try:
-        run = _execute_analysis(normalized)
+        run = _start_analysis(normalized, source="domains")
     except (ValueError, ProviderConfigurationError):
         return RedirectResponse("/analyze?error=configuration", status_code=303)
     return RedirectResponse(f"/runs/{run.id}", status_code=303)
@@ -265,9 +370,32 @@ def analyze_file(domain_file: Annotated[UploadFile, File()]) -> RedirectResponse
     if not normalized:
         return RedirectResponse("/analyze?error=no-domains", status_code=303)
     try:
-        run = _execute_analysis(normalized)
+        run = _start_analysis(normalized, source="file")
     except (ValueError, ProviderConfigurationError):
         return RedirectResponse("/analyze?error=configuration", status_code=303)
+    return RedirectResponse(f"/runs/{run.id}", status_code=303)
+
+
+@app.post("/analyze/discover")
+def analyze_discover(query: str = Form(...), limit: int = Form(10)) -> RedirectResponse:
+    clean_query = " ".join(query.split())
+    if not clean_query or len(clean_query) > 500:
+        return RedirectResponse("/analyze?error=invalid-query", status_code=303)
+    safe_limit = max(1, min(limit, 25))
+    settings = _settings()
+    try:
+        config = AnalysisConfig.from_settings(settings)
+        build_discovery_provider(settings, _secret_store())
+    except ProviderConfigurationError:
+        return RedirectResponse("/analyze?error=discovery-configuration", status_code=303)
+    run = run_store.begin(
+        [],
+        ("serpapi", *config.extraction_providers),
+        source="discovery",
+        query=clean_query,
+        status="Discovering",
+    )
+    analysis_executor.submit(_discover_and_execute, run, clean_query, safe_limit, settings)
     return RedirectResponse(f"/runs/{run.id}", status_code=303)
 
 
@@ -305,14 +433,25 @@ def run_detail(request: Request, run_id: str) -> HTMLResponse:
     )
 
 
+@app.get("/api/runs/{run_id}")
+def run_status(run_id: str) -> JSONResponse:
+    payload = run_store.payload(run_id)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return JSONResponse(payload)
+
+
 @app.get("/chat", response_class=HTMLResponse)
-def chat(request: Request, prospect: str = "") -> HTMLResponse:
+def chat(request: Request, prospect: str = "", new: bool = False) -> HTMLResponse:
     settings = _settings()
     prospects = [_with_display_company(item) for item in _result_storage(settings).list()]
     selected = _result_storage(settings).get(prospect) if prospect else None
     selected = _with_display_company(selected) if selected else None
-    if selected is None and prospects:
-        selected = prospects[0]
+    if selected is None and not new:
+        for thread in chat_store.threads():
+            if candidate := _result_storage(settings).get(thread.domain):
+                selected = _with_display_company(candidate)
+                break
     return templates.TemplateResponse(
         request,
         "pages/chat.html",
@@ -323,6 +462,7 @@ def chat(request: Request, prospect: str = "") -> HTMLResponse:
             enabled=settings.providers.llm.enabled,
             prospects=prospects,
             selected=selected,
+            new_chat=new or selected is None,
             messages=chat_store.list(selected.domain) if selected else [],
             chat_error="",
         ),
@@ -384,6 +524,7 @@ def chat_submit(request: Request, prospect: str = Form(...), message: str = Form
             enabled=settings.providers.llm.enabled,
             prospects=prospects,
             selected=selected,
+            new_chat=selected is None,
             messages=chat_store.list(selected.domain) if selected else [],
             chat_error=error,
         ),

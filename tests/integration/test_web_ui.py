@@ -1,14 +1,27 @@
 from dataclasses import replace
+from time import monotonic, sleep
 
 import pytest
 from fastapi.testclient import TestClient
 from tests.fixtures import FakeProvider
 
 from prospectsift.config import AppSettings, SettingsResolver
+from prospectsift.models import DiscoveredCompany
 from prospectsift.providers.llm.noop import NoopLLMProvider
 from prospectsift.web import app as web_app
 
 client = TestClient(web_app.app)
+
+
+def wait_for_run(response, timeout=3):
+    run_id = response.headers["location"].rsplit("/", 1)[-1]
+    deadline = monotonic() + timeout
+    while monotonic() < deadline:
+        payload = client.get(f"/api/runs/{run_id}").json()
+        if payload["status"] in {"Completed", "Partial", "Failed"}:
+            return payload
+        sleep(0.01)
+    raise AssertionError(f"run {run_id} did not finish")
 
 
 @pytest.fixture(autouse=True)
@@ -28,13 +41,13 @@ def test_root_always_renders_application_navigation():
     assert "Settings" in response.text
     assert 'id="app-sidebar"' in response.text
     assert 'static/logo.svg' in response.text
-    assert 'class="sidebar-quickbar"' in response.text
+    assert 'class="sidebar-modebar"' in response.text
     assert "New analysis" in response.text
     assert 'class="nav-icon nav-icon--violet"' in response.text
     assert 'class="nav-icon nav-icon--green"' not in response.text
     assert 'class="nav-icon nav-icon--amber"' not in response.text
     assert 'class="nav-icon nav-icon--blue"' not in response.text
-    assert response.text.count('class="nav-icon nav-icon--neutral"') >= 5
+    assert response.text.count('class="nav-icon nav-icon--neutral"') >= 4
 
 
 def test_workspace_routes_keep_main_navigation_visible():
@@ -66,7 +79,7 @@ def test_settings_routes_use_settings_navigation():
 def test_analyze_and_settings_prioritize_simple_defaults():
     analyze = client.get("/analyze")
     assert "Run configuration" not in analyze.text
-    assert "analysis-mode-single" in analyze.text
+    assert "analysis-mode-discover" in analyze.text
 
     general = client.get("/settings")
     assert "Network limits" in general.text
@@ -80,16 +93,17 @@ def test_analyze_mode_switch_has_isolated_accessible_panels():
     styles = client.get("/static/css/app.css")
 
     assert response.status_code == 200
-    assert 'type="radio" name="analysis-mode" id="analysis-mode-single" checked' in response.text
-    assert 'id="analysis-mode-list"' in response.text
+    assert 'type="radio" name="analysis-mode" id="analysis-mode-discover" checked' in response.text
+    assert 'id="analysis-mode-domains"' in response.text
     assert 'id="analysis-mode-file"' in response.text
-    assert 'for="analysis-mode-single"' in response.text
-    assert 'for="analysis-mode-list"' in response.text
+    assert 'for="analysis-mode-discover"' in response.text
+    assert 'for="analysis-mode-domains"' in response.text
     assert 'for="analysis-mode-file"' in response.text
+    assert 'action="/analyze/discover"' in response.text
     assert 'action="/analyze/multiple"' in response.text
     assert 'action="/analyze/file"' in response.text
-    assert "#analysis-mode-single:checked ~ .analysis-panel--single" in styles.text
-    assert "#analysis-mode-list:checked ~ .analysis-panel--list" in styles.text
+    assert "#analysis-mode-discover:checked ~ .analysis-panel--discover" in styles.text
+    assert "#analysis-mode-domains:checked ~ .analysis-panel--domains" in styles.text
     assert "#analysis-mode-file:checked ~ .analysis-panel--file" in styles.text
     assert "analysis-panel-in 160ms" in styles.text
 
@@ -107,7 +121,8 @@ def test_navigation_and_controls_use_compact_primary_styles():
     app_styles = client.get("/static/css/app.css").text
     component_styles = client.get("/static/css/components.css").text
 
-    assert ".quick-action { gap: 6px; padding: 0 10px; color: var(--color-surface); background: var(--color-primary)" in app_styles
+    assert ".sidebar-modebar .sidebar-primary-action" in app_styles
+    assert ".button--primary { color: var(--color-surface); background: var(--color-primary)" in component_styles
     assert ".nav-icon--green" not in app_styles
     assert ".button { min-height: 32px" in component_styles
     assert "gap: 6px; padding: 0 10px" in component_styles
@@ -130,12 +145,14 @@ def test_motion_system_has_feedback_and_reduced_motion_support():
     assert "reducedMotion.matches" in scripts
 
 
-def test_dashboard_does_not_render_nonfunctional_table_controls():
+def test_dashboard_renders_only_functional_table_controls():
     prospects = client.get("/prospects")
 
     assert "Columns" not in prospects.text
-    assert "Select all prospects" not in prospects.text
-    assert "More prospect actions" not in prospects.text
+    assert "Select all shown prospects" in prospects.text
+    assert 'data-action-drawer-open' in prospects.text
+    assert 'href="/prospects/export.csv?' in prospects.text
+    assert 'action="/prospects/delete"' in prospects.text
     assert "Page 1" not in prospects.text
 
 
@@ -179,6 +196,8 @@ def test_analysis_creates_run_and_real_stored_prospect(monkeypatch):
     response = client.post("/analyze", data={"domain": "example.com"}, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"].startswith("/runs/run-")
+    payload = wait_for_run(response)
+    assert payload["status"] == "Completed"
 
     prospects = client.get("/prospects")
     assert "Example SaaS" in prospects.text
@@ -285,7 +304,8 @@ def test_analyze_returns_configuration_error_when_no_extractor_is_enabled(monkey
 def test_chat_uses_saved_prospect_and_selected_ai_provider(monkeypatch):
     monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
     monkeypatch.setattr(web_app, "build_llm_provider", lambda *args: NoopLLMProvider())
-    client.post("/analyze", data={"domain": "example.com"})
+    analysis = client.post("/analyze", data={"domain": "example.com"}, follow_redirects=False)
+    wait_for_run(analysis)
 
     defaults = AppSettings()
     enabled = replace(
@@ -336,7 +356,8 @@ def test_chat_renders_disabled_and_empty_states(monkeypatch):
 
 def test_chat_includes_only_the_last_eight_messages_as_context(monkeypatch):
     monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
-    client.post("/analyze", data={"domain": "example.com"})
+    analysis = client.post("/analyze", data={"domain": "example.com"}, follow_redirects=False)
+    wait_for_run(analysis)
     for index in range(10):
         role = "user" if index % 2 == 0 else "assistant"
         web_app.chat_store.append("example.com", role, f"history-{index}")
@@ -374,8 +395,10 @@ def test_chat_includes_only_the_last_eight_messages_as_context(monkeypatch):
 
 def test_chat_keeps_conversations_independent_and_can_clear(monkeypatch):
     monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
-    client.post("/analyze", data={"domain": "first.example"})
-    client.post("/analyze", data={"domain": "second.example"})
+    first_run = client.post("/analyze", data={"domain": "first.example"}, follow_redirects=False)
+    second_run = client.post("/analyze", data={"domain": "second.example"}, follow_redirects=False)
+    wait_for_run(first_run)
+    wait_for_run(second_run)
     defaults = AppSettings()
     enabled = replace(
         defaults,
@@ -390,7 +413,8 @@ def test_chat_keeps_conversations_independent_and_can_clear(monkeypatch):
 
     first = client.get("/chat?prospect=first.example")
     assert "First private thread" in first.text
-    assert "Second private thread" not in first.text
+    assert first.text.count("First private thread") == 2
+    assert first.text.count("Second private thread") == 1
 
     cleared = client.post("/chat/first.example/clear", follow_redirects=False)
     assert cleared.status_code == 303
@@ -401,7 +425,8 @@ def test_chat_keeps_conversations_independent_and_can_clear(monkeypatch):
 
 def test_chat_provider_error_preserves_existing_messages(monkeypatch):
     monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
-    client.post("/analyze", data={"domain": "example.com"})
+    analysis = client.post("/analyze", data={"domain": "example.com"}, follow_redirects=False)
+    wait_for_run(analysis)
     web_app.chat_store.append("example.com", "assistant", "Earlier answer")
 
     defaults = AppSettings()
@@ -433,3 +458,97 @@ def test_chat_provider_error_preserves_existing_messages(monkeypatch):
         "assistant",
         "user",
     ]
+
+
+def test_discovery_starts_a_run_and_analyzes_found_domains(monkeypatch):
+    defaults = AppSettings()
+    enabled = replace(
+        defaults,
+        providers=replace(defaults.providers, serpapi_enabled=True),
+    )
+
+    class FakeDiscovery:
+        name = "serpapi"
+
+        def discover(self, query, limit=10):
+            assert query == "B2B booking software"
+            return [
+                DiscoveredCompany("First", "first.example"),
+                DiscoveredCompany("Duplicate", "first.example"),
+                DiscoveredCompany("Second", "second.example"),
+            ][:limit]
+
+    monkeypatch.setattr(web_app, "_settings", lambda: enabled)
+    monkeypatch.setattr(web_app, "build_discovery_provider", lambda *args: FakeDiscovery())
+    monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
+    monkeypatch.setattr(web_app, "build_llm_provider", lambda *args: NoopLLMProvider())
+
+    response = client.post(
+        "/analyze/discover",
+        data={"query": "B2B booking software", "limit": 10},
+        follow_redirects=False,
+    )
+    payload = wait_for_run(response)
+
+    assert response.status_code == 303
+    assert payload["source"] == "discovery"
+    assert payload["query"] == "B2B booking software"
+    assert payload["domains"] == ["first.example", "second.example"]
+    assert payload["status"] == "Completed"
+
+
+def test_discovery_requires_a_configured_provider():
+    response = client.post(
+        "/analyze/discover",
+        data={"query": "B2B software", "limit": 10},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/analyze?error=discovery-configuration"
+
+
+def test_prospect_export_and_delete_selected_clear_chat(monkeypatch):
+    monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
+    monkeypatch.setattr(web_app, "build_llm_provider", lambda *args: NoopLLMProvider())
+    analysis = client.post("/analyze", data={"domain": "example.com"}, follow_redirects=False)
+    wait_for_run(analysis)
+    web_app.chat_store.append("example.com", "user", "Saved conversation")
+
+    exported = client.get("/prospects/export.csv?domains=example.com")
+    deleted = client.post(
+        "/prospects/delete",
+        data={"domains": "example.com"},
+        follow_redirects=False,
+    )
+
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert "example.com" in exported.text
+    assert deleted.status_code == 303
+    assert web_app.memory_results.get("example.com") is None
+    assert web_app.chat_store.list("example.com") == []
+
+
+def test_chat_sidebar_lists_threads_and_new_chat_picker(monkeypatch):
+    monkeypatch.setattr(web_app, "build_extraction_providers", lambda *args: [FakeProvider()])
+    monkeypatch.setattr(web_app, "build_llm_provider", lambda *args: NoopLLMProvider())
+    analysis = client.post("/analyze", data={"domain": "example.com"}, follow_redirects=False)
+    wait_for_run(analysis)
+    web_app.chat_store.append("example.com", "user", "Recent question")
+    defaults = AppSettings()
+    enabled = replace(
+        defaults,
+        providers=replace(
+            defaults.providers,
+            llm=replace(defaults.providers.llm, enabled=True, name="ollama"),
+        ),
+    )
+    monkeypatch.setattr(web_app, "_settings", lambda: enabled)
+
+    response = client.get("/chat?new=true")
+
+    assert "Recent question" in response.text
+    assert 'class="sidebar-thread-list"' in response.text
+    assert "Start a conversation" in response.text
+    assert 'data-lead-picker-search' in response.text

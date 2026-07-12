@@ -1,6 +1,11 @@
 from prospectsift.config import AnalysisConfig, AppSettings, SettingsResolver
 from prospectsift.exceptions import ProviderConfigurationError
-from prospectsift.providers.base import BaseExtractionProvider, BaseLLMProvider
+from prospectsift.providers.base import (
+    BaseDiscoveryProvider,
+    BaseExtractionProvider,
+    BaseLLMProvider,
+)
+from prospectsift.providers.discovery.serpapi import SerpAPIDiscoveryProvider
 from prospectsift.providers.extraction.commoncrawl import CommonCrawlProvider
 from prospectsift.providers.extraction.firecrawl import FirecrawlProvider
 from prospectsift.providers.extraction.requests import RequestsProvider
@@ -39,6 +44,27 @@ def build_extraction_providers(
             raise ProviderConfigurationError(f"Unknown extraction provider: {name}")
         providers.append(registry[name])
     return providers
+
+
+def build_discovery_provider(
+    settings: AppSettings | None = None,
+    secrets: SecretStore | None = None,
+) -> BaseDiscoveryProvider:
+    resolver = SettingsResolver.load()
+    settings = settings or resolver.settings
+    resolved_secrets: SecretStore = secrets or ChainedSecretStore(
+        EnvironmentSecretStore(), MappingSecretStore(resolver.config_secrets)
+    )
+    if not settings.providers.serpapi_enabled:
+        raise ProviderConfigurationError("SerpAPI discovery is not enabled")
+    api_key = resolved_secrets.get("serpapi.api_key")
+    if not api_key:
+        raise ProviderConfigurationError("SerpAPI discovery requires an API key")
+    return SerpAPIDiscoveryProvider(
+        api_key,
+        timeout_seconds=settings.analysis.request_timeout_seconds,
+        user_agent=settings.analysis.user_agent,
+    )
 
 
 def build_llm_provider(

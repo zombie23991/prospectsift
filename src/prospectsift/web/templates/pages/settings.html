@@ -1,0 +1,46 @@
+{% extends "layouts/app.html" %}
+{% from "components/macros.html" import icon, provider_row %}
+{% block topbar_title %}<span class="breadcrumb-muted">Settings</span><span>/</span><span>{{ 'Data' if section == 'data' else section|capitalize }}</span>{% endblock %}
+{% block content %}<section class="settings-content-page">
+{% if section == 'general' %}
+  <form class="settings-form" method="post" action="/settings/general">
+    <section class="settings-section">
+      <label>Pages per company<input name="max_pages" type="number" min="1" max="50" value="{{ settings.analysis.max_pages }}"></label>
+      <details class="advanced-disclosure"><summary>Network limits</summary><div class="form-grid advanced-fields"><label>Request timeout (seconds)<input name="request_timeout_seconds" type="number" min="1" max="300" value="{{ settings.analysis.request_timeout_seconds }}"></label><label>Requests per second<input name="rate_limit_per_second" type="number" min="0.1" max="20" step="0.1" value="{{ settings.analysis.rate_limit_per_second }}"></label></div><label>User agent<input name="user_agent" type="text" value="{{ settings.analysis.user_agent }}"></label></details>
+      <input type="hidden" name="language" value="{{ settings.ui.language }}"><input type="hidden" name="theme" value="{{ settings.ui.theme }}"><input type="hidden" name="respect_robots_txt" value="true">
+      <div class="settings-save-row"><button class="button button--primary" type="submit">Save defaults</button></div>
+    </section>
+  </form>
+{% elif section == 'research' %}
+  {% if request.query_params.get('error') == 'field-required' %}<div class="inline-message inline-message--danger credential-note" role="alert">{{ icon('circle-alert') }}<div><strong>Complete both fields</strong><p>A label and extraction instruction are required.</p></div></div>{% elif request.query_params.get('error') == 'field-limit' %}<div class="inline-message inline-message--danger credential-note" role="alert">{{ icon('circle-alert') }}<div><strong>Field limit reached</strong><p>Remove an existing field before adding another.</p></div></div>{% endif %}
+  <section class="settings-section">
+    <header><h2>Fields</h2><span class="field-count">{{ settings.research.fields|length }} / 20</span></header>
+    <div class="research-field-list">
+      {% for field in settings.research.fields %}
+      <details class="research-field-row">
+        <summary><span><strong>{{ field.label }}</strong><small>{{ field.instructions }}</small></span>{{ icon('chevron-down') }}</summary>
+        <div class="research-field-editor">
+          <form method="post" action="/settings/research/fields/save">
+            <input type="hidden" name="original_key" value="{{ field.key }}">
+            <label>Field label<input name="label" type="text" maxlength="80" value="{{ field.label }}" required></label>
+            <label>What to extract<textarea name="instructions" rows="3" maxlength="300" required>{{ field.instructions }}</textarea></label>
+            <div class="form-actions"><button class="button button--primary" type="submit">Save field</button></div>
+          </form>
+          <form method="post" action="/settings/research/fields/{{ field.key }}/delete"><button class="button button--danger" type="submit">Delete field</button></form>
+        </div>
+      </details>
+      {% else %}<div class="inline-message inline-message--info">{{ icon('info') }}<div><strong>No custom research fields</strong><p>Add a field below or restore the generic defaults.</p></div></div>{% endfor %}
+    </div>
+  </section>
+  <section class="settings-section"><header><h2>Add field</h2></header><form class="research-field-add" method="post" action="/settings/research/fields/save"><label>Field label<input name="label" type="text" maxlength="80" placeholder="Funding stage" required></label><label>Extraction instruction<textarea name="instructions" rows="3" maxlength="300" placeholder="Identify publicly stated funding rounds or investors." required></textarea></label><div class="settings-save-row"><button class="button button--primary" type="submit" {% if settings.research.fields|length >= 20 %}disabled{% endif %}>Add field</button></div></form></section>
+  <form method="post" action="/settings/research/fields/reset" class="settings-inline-action"><button class="button button--secondary" type="submit">Restore generic defaults</button></form>
+{% elif section == 'providers' %}
+  {% if request.query_params.get('error') == 'extraction-required' %}<div class="inline-message inline-message--danger credential-note" role="alert">{{ icon('circle-alert') }}<div><strong>Keep one extraction provider enabled</strong><p>ProspectSift needs Requests, Common Crawl, or Firecrawl to analyze a website.</p></div></div>{% endif %}
+  {% if not keyring_available %}<div class="inline-message inline-message--info credential-note">{{ icon('shield') }}<div><strong>API keys are session-only</strong><p>Install <code>prospectsift[keyring]</code> to keep credentials securely on this device.</p></div></div>{% endif %}
+  <section class="settings-section"><header><h2>Extraction</h2></header><div class="provider-list">{% for item in providers if item.definition.category == 'extraction' %}{{ provider_row(item) }}{% endfor %}</div></section>
+  <section class="settings-section"><header><h2>Discovery</h2></header><div class="provider-list">{% for item in providers if item.definition.id == 'serpapi' %}{{ provider_row(item) }}{% endfor %}</div></section>
+  <section class="settings-section" id="llm"><header><h2>AI</h2>{% if settings.providers.llm.enabled %}<span class="status-badge status-badge--success"><span class="status-dot"></span>On</span>{% else %}<span class="status-badge status-badge--neutral"><span class="status-dot"></span>Off</span>{% endif %}</header><div class="provider-list">{% for item in providers if item.definition.category == 'llm' %}{{ provider_row(item) }}{% endfor %}</div>{% if settings.providers.llm.enabled %}<form method="post" action="/settings/providers/{{ settings.providers.llm.name }}/toggle" class="settings-inline-action"><input type="hidden" name="enabled" value="false"><button class="button button--secondary" type="submit">Turn off AI</button></form>{% endif %}</section>
+{% else %}
+  <form class="settings-form" method="post" action="/settings/storage"><section class="settings-section"><div class="choice-list"><label class="choice-row"><input type="radio" name="provider" value="memory" {% if settings.storage.provider == 'memory' %}checked{% endif %}><span><strong>Session only</strong><small>Results disappear when ProspectSift stops.</small></span></label><label class="choice-row"><input type="radio" name="provider" value="sqlite" {% if settings.storage.provider == 'sqlite' %}checked{% endif %}><span><strong>Save on this device</strong><small>Results remain in a local SQLite database.</small></span></label></div><div class="settings-save-row"><button class="button button--primary" type="submit">Save data setting</button></div></section></form>
+{% endif %}</section>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='js/settings.js') }}" defer></script>{% endblock %}

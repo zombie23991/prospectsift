@@ -11,6 +11,15 @@ class DomainInput:
 
 
 @dataclass(frozen=True)
+class DiscoveredCompany:
+    company: str
+    domain: str
+    title: str = ""
+    snippet: str = ""
+    source_url: str = ""
+
+
+@dataclass(frozen=True)
 class PageContent:
     url: str
     html: str

@@ -12,6 +12,7 @@ logs/
 *.csv
 *.log
 *.html
+!src/prospectsift/web/templates/**/*.html
 
 __pycache__/
 *.py[cod]

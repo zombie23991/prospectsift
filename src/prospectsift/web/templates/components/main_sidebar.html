@@ -1,0 +1,37 @@
+{% from "components/macros.html" import icon %}
+<div class="sidebar__brand">
+  <img class="brand-logo" src="{{ url_for('static', path='logo.svg') }}" alt="">
+  <strong>ProspectSift</strong>
+  <button class="icon-button sidebar__close" type="button" data-drawer-close aria-label="Close navigation">{{ icon('x', 18) }}</button>
+</div>
+
+<div class="sidebar-modebar" role="navigation" aria-label="Sidebar mode">
+  <div class="sidebar-mode-tabs">
+    <a class="sidebar-mode-tab {% if active != 'chat' %}is-active{% endif %}" href="/prospects" aria-label="Workspace" title="Workspace">{{ icon('home', 16) }}</a>
+    <a class="sidebar-mode-tab {% if active == 'chat' %}is-active{% endif %}" href="/chat" aria-label="Chat" title="Chat">{{ icon('message-circle', 16) }}</a>
+  </div>
+  {% if active == 'chat' %}<a class="button button--secondary sidebar-primary-action" href="/chat?new=true">{{ icon('message-circle-plus', 15) }} New chat</a>{% else %}<a class="button button--primary sidebar-primary-action" href="/analyze">{{ icon('plus', 15) }} New analysis</a>{% endif %}
+</div>
+
+{% if active == 'chat' %}
+<div class="sidebar__section-label">Conversations</div>
+<nav class="sidebar-thread-list" aria-label="Recent conversations">
+  {% for thread in chat_threads %}
+  <a class="sidebar-thread {% if selected and selected.domain == thread.domain %}is-active{% endif %}" href="/chat?prospect={{ thread.domain }}">
+    {{ icon('message-circle', 15) }}<span><strong>{{ thread.company }}</strong><small>{{ thread.preview }}</small></span>
+  </a>
+  {% else %}<p class="sidebar-empty">No conversations yet</p>{% endfor %}
+</nav>
+{% else %}
+<div class="sidebar__section-label">Workspace</div>
+<nav class="sidebar__nav" aria-label="Workspace">
+  <a class="nav-item {% if active == 'prospects' %}is-active{% endif %}" href="/prospects"><span class="nav-icon nav-icon--violet">{{ icon('building-2', 15) }}</span><span>Prospects</span></a>
+  <a class="nav-item {% if active == 'analyze' %}is-active{% endif %}" href="/analyze"><span class="nav-icon nav-icon--neutral">{{ icon('scan-search', 15) }}</span><span>Analyze</span></a>
+  <a class="nav-item {% if active == 'runs' %}is-active{% endif %}" href="/runs"><span class="nav-icon nav-icon--neutral">{{ icon('history', 15) }}</span><span>Runs</span></a>
+</nav>
+{% endif %}
+
+<nav class="sidebar__footer" aria-label="Project">
+  <a class="nav-item" href="/settings"><span class="nav-icon nav-icon--neutral">{{ icon('settings-2', 15) }}</span><span>Settings</span></a>
+  <a class="nav-item" href="/api/docs"><span class="nav-icon nav-icon--neutral">{{ icon('braces', 15) }}</span><span>API</span></a>
+</nav>

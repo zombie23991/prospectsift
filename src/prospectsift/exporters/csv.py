@@ -1,5 +1,7 @@
 import csv
+import io
 from pathlib import Path
+from typing import TextIO
 
 from prospectsift.models import ResearchResult
 
@@ -26,12 +28,22 @@ def export_results_csv(results: list[ResearchResult], destination: str | Path) -
     path = Path(destination)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as csv_file:
-        research_columns = sorted({key for result in results for key in result.research_fields})
-        writer = csv.DictWriter(csv_file, fieldnames=[*CSV_COLUMNS, *research_columns])
-        writer.writeheader()
-        for result in results:
-            writer.writerow(_row(result))
+        _write_results(results, csv_file)
     return path
+
+
+def serialize_results_csv(results: list[ResearchResult]) -> str:
+    output = io.StringIO(newline="")
+    _write_results(results, output)
+    return output.getvalue()
+
+
+def _write_results(results: list[ResearchResult], csv_file: TextIO) -> None:
+    research_columns = sorted({key for result in results for key in result.research_fields})
+    writer = csv.DictWriter(csv_file, fieldnames=[*CSV_COLUMNS, *research_columns])
+    writer.writeheader()
+    for result in results:
+        writer.writerow(_row(result))
 
 
 def _row(result: ResearchResult) -> dict[str, object]:

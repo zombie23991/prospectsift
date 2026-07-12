@@ -1,0 +1,51 @@
+{% extends "layouts/app.html" %}{% from "components/macros.html" import icon, score_badge %}
+{% block topbar_title %}<span class="title-icon">{{ icon('building-2') }}</span>Prospects{% endblock %}
+{% block topbar_actions %}<a class="button button--primary" href="/analyze">{{ icon('plus') }} Analyze</a><button class="icon-button topbar-menu-button" type="button" data-action-drawer-open aria-controls="prospect-actions" aria-expanded="false" aria-label="Open prospect actions">{{ icon('ellipsis-vertical', 17) }}</button>{% endblock %}
+{% block content %}
+<section class="workspace-page">
+  <form class="view-toolbar" method="get" role="search">
+    <div class="view-toolbar__view">{{ icon('list', 15) }}<strong>All prospects</strong><span>· {{ total }}</span></div>
+    <div class="view-toolbar__actions">
+      <label class="compact-search">{{ icon('search', 15) }}<span class="sr-only">Search prospects</span><input id="prospect-search" type="search" name="q" value="{{ query }}" placeholder="Search"></label>
+      <label class="toolbar-select"><span>Filter</span><select name="category" onchange="this.form.submit()">{% for item in categories %}<option {% if item == selected_category %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
+      <label class="toolbar-select"><span>Sort</span><select name="sort" onchange="this.form.submit()"><option value="score_desc" {% if sort == 'score_desc' %}selected{% endif %}>Score high to low</option><option value="score_asc" {% if sort == 'score_asc' %}selected{% endif %}>Score low to high</option><option value="company_asc" {% if sort == 'company_asc' %}selected{% endif %}>Company A-Z</option></select></label>
+    </div>
+  </form>
+  <div class="selection-toolbar" data-selection-toolbar hidden><strong><span data-selection-count>0</span> selected</strong><div><button class="button button--secondary" type="button" data-export-selected>{{ icon('download', 15) }} Export</button><button class="button button--danger" type="button" data-delete-selected>{{ icon('trash-2', 15) }} Delete</button></div></div>
+  <div class="workspace-table-wrap">
+    <table class="data-table workspace-table prospect-table">
+      <thead><tr><th class="check-cell"><input type="checkbox" data-select-all aria-label="Select all shown prospects"></th><th>Company</th><th>Domain</th><th>Score</th><th>Category</th><th>Signals</th><th>Analyzed</th></tr></thead>
+      {% if prospects %}<tbody>{% for prospect in prospects %}
+      <tr data-row-href="/prospects/{{ prospect.domain }}" data-prospect-row>
+        <td class="check-cell"><input type="checkbox" name="domains" value="{{ prospect.domain }}" data-select-prospect aria-label="Select {{ prospect.company }}"></td>
+        <td data-label="Company"><a class="company-cell" href="/prospects/{{ prospect.domain }}"><span class="company-avatar">{{ prospect.company[0] }}</span><strong title="{{ prospect.company }}">{{ prospect.company }}</strong></a></td>
+        <td data-label="Domain"><span class="domain-pill" title="{{ prospect.domain }}">{{ prospect.domain }}</span></td>
+        <td data-label="Score">{{ score_badge(prospect.score.total, prospect.category) }}</td>
+        <td data-label="Category"><span class="category-label category-label--{{ 'success' if prospect.category == 'Top prospect' else 'info' if prospect.category == 'Strong prospect' else 'warning' if prospect.category == 'Manual review' else 'danger' }}">{{ prospect.category }}</span></td>
+        <td data-label="Signals">{{ prospect.signals|length }}</td>
+        <td data-label="Analyzed"><span class="muted">{{ prospect.analyzed_at[:10] if prospect.analyzed_at else 'Saved' }}</span></td>
+      </tr>{% endfor %}</tbody>{% endif %}
+    </table>
+    {% if not prospects %}<div class="table-empty"><span>{{ icon('building-2', 20) }}</span><h2>No prospects</h2><a class="button button--primary" href="/analyze">Analyze</a></div>{% endif %}
+  </div>
+  {% if prospects %}<footer class="table-footer"><span>{{ prospects|length }} shown</span></footer>{% endif %}
+</section>
+
+<div class="action-drawer-backdrop" data-action-drawer-close hidden></div>
+<aside class="action-drawer" id="prospect-actions" aria-label="Prospect actions" aria-hidden="true" inert>
+  <header><label>{{ icon('search', 15) }}<span class="sr-only">Filter actions</span><input type="search" placeholder="Type anything" data-command-filter></label><button class="icon-button" type="button" data-action-drawer-close aria-label="Close actions">{{ icon('x', 17) }}</button></header>
+  <nav class="command-list">
+    <span class="command-group-label">Prospects</span>
+    <a href="/analyze?mode=domains" data-command-item>{{ icon('file-input', 16) }}<span>Import domains</span></a>
+    <a href="/prospects/export.csv?{{ export_query }}" data-command-item>{{ icon('download', 16) }}<span>Export view</span></a>
+    <button type="button" data-command-item data-focus-prospect-search>{{ icon('search', 16) }}<span>Search prospects</span></button>
+    <a href="/chat" data-command-item>{{ icon('sparkles', 16) }}<span>Ask AI</span></a>
+    <span class="command-group-label">Navigate</span>
+    <a href="/runs" data-command-item>{{ icon('history', 16) }}<span>Analysis runs</span></a>
+    <a href="/settings" data-command-item>{{ icon('settings-2', 16) }}<span>Settings</span></a>
+    <a href="/api/docs" data-command-item>{{ icon('braces', 16) }}<span>API documentation</span></a>
+  </nav>
+</aside>
+
+<dialog class="modal" data-delete-dialog><form class="modal__surface" method="post" action="/prospects/delete" data-delete-form><header><div><h2>Delete selected prospects?</h2><p>This removes their saved results and conversations.</p></div><button class="icon-button" type="button" data-delete-cancel aria-label="Cancel">{{ icon('x', 16) }}</button></header><div class="modal__body"><p><strong data-delete-count>0</strong> prospects will be deleted. This cannot be undone.</p><div data-delete-inputs></div></div><footer><button class="button button--secondary" type="button" data-delete-cancel>Cancel</button><button class="button button--danger" type="submit">Delete prospects</button></footer></form></dialog>
+{% endblock %}
