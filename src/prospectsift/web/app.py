@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import mimetypes
 import re
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +17,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.types import Scope
 
 from prospectsift import AnalysisConfig, __version__, analyze_domain, discover_companies
 from prospectsift.api import infer_company
@@ -44,15 +46,60 @@ from prospectsift.web.auth import LocalAuthStore, LocalUser
 from prospectsift.web.state import AnalysisRun, ChatStore, RunStore
 
 BASE_DIR = Path(__file__).resolve().parent
-LOCAL_STATE = Path.home() / ".prospectsift" / "ui-settings.json"
-LOCAL_DATABASE = Path.home() / ".prospectsift" / "prospects.db"
-LOCAL_AUTH_DATABASE = Path.home() / ".prospectsift" / "auth.db"
+STATIC_DIR = BASE_DIR / "static"
+TEMPLATES_DIR = BASE_DIR / "templates"
+APP_DATA_DIR = Path.home() / ".prospectsift"
+
+LOCAL_STATE = APP_DATA_DIR / "ui-settings.json"
+LOCAL_DATABASE = APP_DATA_DIR / "prospects.db"
+LOCAL_AUTH_DATABASE = APP_DATA_DIR / "auth.db"
+
 SESSION_COOKIE = "prospectsift_session"
+SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 WORKSPACE_CHAT_PREFIX = "workspace-"
+SAFE_HTTP_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+PUBLIC_PATHS = frozenset({"/login", "/register"})
+
+
+class ExecutableStaticFiles(StaticFiles):
+    """Serve JavaScript files with an executable MIME type.
+
+    This protects the application from incorrect OS-level MIME associations,
+    especially on Windows, where ``.js`` may be registered as ``text/plain``.
+    """
+
+    JAVASCRIPT_SUFFIXES = frozenset({".js", ".mjs"})
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if Path(path).suffix.casefold() in self.JAVASCRIPT_SUFFIXES:
+            response.headers["Content-Type"] = "text/javascript; charset=utf-8"
+        return response
+
+
+def _configure_mime_types() -> None:
+    """Ensure JavaScript is served with an executable MIME type.
+
+    Some Windows installations register ``.js`` as ``text/plain``. Starlette's
+    ``StaticFiles`` relies on Python's ``mimetypes`` module, so the incorrect
+    system association would otherwise make browsers reject the scripts when
+    ``X-Content-Type-Options: nosniff`` is enabled.
+    """
+
+    mimetypes.init()
+    mimetypes.add_type("text/javascript", ".js", strict=True)
+    mimetypes.add_type("text/javascript", ".mjs", strict=True)
+
+
+_configure_mime_types()
 
 app = FastAPI(title="ProspectSift", docs_url="/api/docs", redoc_url=None)
-app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
-templates = Jinja2Templates(directory=BASE_DIR / "templates")
+app.mount(
+    "/static",
+    ExecutableStaticFiles(directory=STATIC_DIR, check_dir=True),
+    name="static",
+)
+templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 memory_secrets = MemorySecretStore()
 environment_secrets = EnvironmentSecretStore()
@@ -68,7 +115,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
         "script-src 'self' https://unpkg.com https://app.intake.es https://cdn.jsdelivr.net",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: https:",
-        "connect-src 'self' https://api.intake.es wss://api.intake.es",
+        "connect-src 'self' https://api.intake.es wss://api.intake.es https://unpkg.com",
         "font-src 'self' data:",
         "object-src 'none'",
         "base-uri 'self'",
@@ -80,9 +127,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
 
 @app.middleware("http")
 async def local_authentication(request: Request, call_next: Any) -> Response:
-    public_path = request.url.path in {"/login", "/register"} or request.url.path.startswith(
-        "/static/"
-    )
+    public_path = request.url.path in PUBLIC_PATHS or request.url.path.startswith("/static/")
     user = auth_store.user_for_session(request.cookies.get(SESSION_COOKIE, ""))
     request.state.user = user
     request.state.organization = auth_store.organization(user.organization_id) if user else None
@@ -101,7 +146,7 @@ async def local_authentication(request: Request, call_next: Any) -> Response:
 
 @app.middleware("http")
 async def security_policy(request: Request, call_next: Any) -> Response:
-    if request.method not in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+    if request.method not in SAFE_HTTP_METHODS:
         origin = request.headers.get("origin")
         host = request.headers.get("host", "").casefold()
         if origin and urlsplit(origin).netloc.casefold() != host:
@@ -114,6 +159,11 @@ async def security_policy(request: Request, call_next: Any) -> Response:
 
 
 def _apply_security_headers(response: Response, request: Request) -> Response:
+    if request.url.path.startswith("/static/js/") and request.url.path.casefold().endswith(
+        (".js", ".mjs")
+    ):
+        response.headers["Content-Type"] = "text/javascript; charset=utf-8"
+
     response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -267,7 +317,7 @@ def _set_session_cookie(response: Response, request: Request, token: str) -> Non
     response.set_cookie(
         SESSION_COOKIE,
         token,
-        max_age=30 * 24 * 60 * 60,
+        max_age=SESSION_MAX_AGE_SECONDS,
         httponly=True,
         secure=request.url.scheme == "https",
         samesite="lax",
